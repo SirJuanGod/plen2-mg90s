@@ -1,0 +1,15 @@
+flowchart TB
+  C["Keyframe choreography"]
+  subgraph PI["Raspberry Pi 5 · policy.py · every 20 ms"]
+    direction TB
+    OBS["① Observation (165 values)<br/>tilt + gyro history, past actions,<br/>choreography preview"]
+    NET["② Policy MLP 256×128<br/>a(t) for 12 leg joints"]
+    OUT["③ q(t) = clip(q_ref + S·filter(a))<br/>β = 0.5, S = 6–20°, arms untouched"]
+    OBS --> NET --> OUT
+  end
+  HW["④ PCA9685 + 18 MG90S servos<br/>→ robot → MPU6050 IMU"]
+  C -->|"q_ref(t)"| OUT
+  C -->|"preview"| OBS
+  OUT -->|"q(t)"| HW
+  HW -->|"gyro, accel"| OBS
+  OUT -.->|"action history"| OBS

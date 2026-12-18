@@ -6,6 +6,7 @@
 \usepackage{cite}
 \usepackage{xcolor}
 \usepackage{url}
+
 \input{results}
 
 \begin{document}
@@ -74,6 +75,15 @@ modeling~\cite{hwangbo2019} made it possible to transfer policies trained in sim
 parallel simulation on GPUs shortened training to minutes~\cite{rudin2022}; we follow that recipe with MuJoCo~\cite{todorov2012}
 and its GPU port MuJoCo Warp~\cite{mjwarp}, and the RSL-RL library~\cite{schwarke2025}.
 
+\textbf{Classical balance control.} Model-based humanoid balance relies on the zero-moment point~\cite{vukobratovic2004}
+and on walking-pattern generation by preview control~\cite{kajita2003}. These methods need an accurate model and fast,
+accurate torque or position control, which 9\,g hobby servos with tens of milliseconds of delay and gear backlash do not
+provide; this motivates the simple tilt/gyro PD baseline used here.
+
+\textbf{Small humanoids with deep RL.} Deep RL has produced agile soccer skills on a miniature humanoid~\cite{haarnoja2024},
+trained end to end from scratch. Our setting is the opposite end: the motions already exist as keyframes, and the goal is
+to make them robust without replacing them.
+
 \textbf{Residual policies.} Residual RL learns a correction on top of a hand-designed controller, which speeds up
 learning and keeps the behavior of the base controller~\cite{johannink2019,silver2018}. Motion-imitation methods such
 as DeepMimic~\cite{peng2018deepmimic} instead learn a full policy that tracks a reference clip; our setting keeps the
@@ -89,10 +99,20 @@ The robot is a PLEN2 whose printed parts were adapted to MG90S metal-gear micro 
 6 in the arms). A Raspberry Pi 5 runs the policy and sends commands to a 16-channel PCA9685 servo board at 50\,Hz; the two
 remaining servos use spare pins of the same board. An MPU6050 IMU sits on the board inside a backpack-shaped torso, so its
 axes are rotated with respect to the body; the fixed rotation is applied in software and a random mounting error of up
-to 3$^\circ$ is added during training.
+to 3$^\circ$ is added during training. The head carries a 0.96-inch OLED display in place of the original LEDs. The
+whole robot is 3D printed, and its electronics cost a small fraction of a research humanoid, which is precisely why its
+actuators are poor and its choreographies fragile.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_robot.jpg}
+\caption{The MuJoCo model of the modified PLEN2 used in this work, during keyframe choreographies: MG90S servos, closed
+backpack holding the servo board and Raspberry Pi 5, and an OLED face.}
+\label{fig:robot}
+\end{figure}
 
 \subsection{Simulation model}
-The MuJoCo model is generated from the printed meshes with per-part masses. Physics runs at 250\,Hz and the policy at
+The MuJoCo model (Fig.~\ref{fig:robot}) is generated from the printed meshes with per-part masses. Physics runs at 250\,Hz and the policy at
 50\,Hz. Only the soles collide with the floor and with each other. Joint commands are clipped to the angles at which the
 printed parts collide, measured on the CAD model. The choreographies are the 64 keyframe motions of the original PLEN2
 library, resampled to 50\,Hz and held for 0.6\,s at the end. Eight are excluded (getting up from the floor, and motions in
@@ -144,7 +164,21 @@ q_t = \mathrm{clip}\!\left(q^{\mathrm{ref}}_t + S\,\tilde a_t,\; q^{\min}, q^{\m
 \end{equation}
 where $S$ holds the maximum correction per joint (6$^\circ$ hip yaw, 18$^\circ$ roll joints, 20$^\circ$ pitch joints),
 $\beta=0.5$ is a first-order filter that is part of the trained system, and $q^{\min},q^{\max}$ are the collision stops.
-The arms always follow the reference.
+The arms always follow the reference. Fig.~\ref{fig:arch} shows the loop; on the robot, the same NumPy code computes
+the filter, the policy and the clipping.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\columnwidth]{fig_loop.pdf}
+\caption{Residual control loop, run every 20\,ms on the Raspberry Pi. \textcircled{\scriptsize 1}~The observation
+stacks the tilt estimate and gyroscope rates of the last six steps, the last six actions and a preview of the
+choreography. \textcircled{\scriptsize 2}~The policy network outputs one value per leg joint. \textcircled{\scriptsize 3}~The
+value is low-pass filtered, scaled to at most 6--20$^\circ$, added to the choreography command $q^{\mathrm{ref}}_t$ and
+clipped to the collision stops; the six arm joints receive $q^{\mathrm{ref}}_t$ unchanged. \textcircled{\scriptsize 4}~The
+servo board drives the servos and the IMU measures the result. Solid arrows: signals of the current step; dotted
+arrow: actions stored for the next observation.}
+\label{fig:arch}
+\end{figure}
 
 \subsection{Observations}
 The actor sees only what the real robot measures: the last six steps (0.12\,s) of gyroscope rates, an estimate of the
@@ -165,7 +199,20 @@ as a terminal state.
 We use PPO~\cite{schulman2017} from RSL-RL with a $256{\times}128$ ELU actor, a $256{\times}256$ critic, 24 steps per
 environment and iteration, four epochs of four mini-batches, $\gamma=0.985$, $\lambda=0.95$, an adaptive learning rate
 with a KL target of 0.012, and mirror-symmetry data augmentation. Episodes start at the beginning of a choreography or at
-a random point. Training runs on two NVIDIA T4 GPUs with 4096 robots each, synchronized with distributed data parallel.
+a random point. Training runs on two NVIDIA T4 GPUs with 4096 robots each, synchronized with distributed data parallel
+(Fig.~\ref{fig:train}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{fig_train.pdf}
+\caption{Training pipeline. \textit{Sampling}: every simulated robot draws its own defects (Table~\ref{tab:rand}); robots
+on GPU~0 pick choreographies uniformly, robots on GPU~1 pick them in proportion to how far their quality $Q_c$ is below
+the 90th percentile $Q_{90}$, at most 10\% each. \textit{Learning}: the actor sees only what the robot will measure, the
+critic also sees privileged simulator state; PPO averages gradients across both GPUs. The dotted arrow is the
+curriculum feedback: episode outcomes update $Q_c$, which sets the sampling odds of GPU~1. The best validated network is
+exported and run unchanged on the Raspberry Pi.}
+\label{fig:train}
+\end{figure}
 
 \textbf{Balanced curriculum.} For each choreography $c$ we keep a quality score $Q_c\in[0,1]$: zero when the episode ends
 in a fall and the mean posture reward otherwise, smoothed over episodes from both GPUs. The robots of the first GPU sample
@@ -174,10 +221,18 @@ $\max(Q_{90}-Q_c,\,0.01)$, where $Q_{90}$ is the 90th percentile of the scores, 
 The uniform half prevents forgetting; the focused half lifts the weakest choreographies; the cap keeps choreographies that
 cannot be fixed from absorbing the budget.
 
-\subsection{Baselines}
+\textbf{Deployment.} The trained actor, including its observation normalization, is exported to a NumPy file with
+77\,270 parameters. The robot runs the same \texttt{policy.py} module that the simulator uses to build observations and
+apply actions, which removes a common source of sim-to-real mismatch (differences between the training and deployment
+implementations). The exported network reproduces the PyTorch outputs to within $10^{-5}$. One forward pass takes
+0.1\,ms on a desktop x86 CPU; we have not yet timed it on the Raspberry Pi 5, but the 20\,ms control period leaves two
+orders of magnitude of margin.
+
+\subsection{Baselines}\label{sec:baselines}
 \textit{Open loop} replays the reference. \textit{PD} adds hip and ankle corrections proportional to the estimated tilt
-and to the gyroscope rate in pitch and roll (eight gains), tuned by the cross-entropy method on the training
-choreographies with randomized robots.
+and to the gyroscope rate in pitch and roll (eight gains), tuned by the cross-entropy method~\cite{rubinstein1999} on
+the training choreographies with randomized robots. This is the classical alternative to learning: a fixed feedback law
+whose few gains are optimized numerically.
 
 \section{Experiments}
 \subsection{Protocol}
@@ -196,8 +251,9 @@ validation score during training: it was still rising when the 90-minute budget 
 Fig.~\ref{fig:per} breaks the result down by choreography.
 
 \begin{table}[t]
-\caption{Fraction of (choreography, robot) pairs finishing standing. 32 randomized robots per choreography, the same
-for every controller. Ideal: one robot without defects.}
+\caption{Fraction of (choreography, robot) pairs finishing standing. \textit{Random.}: 32 randomized robots per
+choreography, the same robots for every controller. \textit{Ideal}: one robot without defects (catalog servo, no delay,
+backlash, sensor noise or supply drop).}
 \label{tab:main}
 \centering
 \small
@@ -220,18 +276,48 @@ Residual policy  & \textbf{90.9\%} & \textbf{100\%} & \textbf{86.2\%} & \textbf{
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_curve.pdf}
-\caption{Validation score (fraction of training choreographies finished standing, 12 randomized robots each) during training.}
+\caption{Validation score during training: the fraction of (choreography, robot) pairs that finish standing when the
+current policy plays the 46 training choreographies on 12 randomized robots each. Markers show the checkpoints, one every
+100 iterations; the label gives the final value.}
 \label{fig:curve}
 \end{figure}
 
-\begin{figure*}[t]
+\begin{figure}[t]
 \centering
-\includegraphics[width=\textwidth]{fig_per_choreo.pdf}
-\caption{Fraction finishing standing per choreography with 32 randomized robots, sorted by the residual policy.
-Held-out choreographies are marked with *. Evaluated with CPU MuJoCo, so totals differ slightly from Table~\ref{tab:main}
-(89.2\% and 83.4\% for the policy).}
+\includegraphics[width=\columnwidth]{fig_per_choreo.pdf}
+\caption{Fraction of 32 randomized robots that finish each choreography standing. Each row is one choreography,
+labeled by its PLEN2 code; * marks the ten held-out choreographies never used in training. Legend: \textit{Open loop}
+(circles) replays the keyframes with no feedback; \textit{Optimized PD} (squares) adds the eight-gain tilt/gyro
+controller of Sec.~\ref{sec:baselines}; \textit{Residual policy} (triangles) adds the learned correction. Rows are sorted
+by the residual policy, ascending from the bottom of the left panel to the top of the right one. Evaluated with CPU
+MuJoCo, so totals differ slightly from Table~\ref{tab:main} (89.2\% and 83.4\% for the policy).}
 \label{fig:per}
-\end{figure*}
+\end{figure}
+
+\textbf{Cost of imperfect hardware.} The gap between the ideal and the randomized robot measures what the hardware
+defects cost each controller. Open loop loses 40 points on training choreographies (78\% to 38\%) and PD loses 35;
+the residual policy loses 9 (100\% to 91\%). The policy therefore does two things: it completes choreographies that are
+infeasible open loop even on perfect hardware, and it absorbs most of the degradation caused by delay, backlash, weak
+torque and supply sag.
+
+\textbf{Training cost.} The 900 iterations correspond to $2\times4096$ robots $\times$ 24 steps $\times$ 900 $\approx$
+177 million control steps, about 41 days of robot time at 50\,Hz, collected in 90 minutes on two free-tier T4 GPUs.
+
+\textbf{Curriculum dynamics.} Fig.~\ref{fig:quality} shows the quality scores during training. The mean rises quickly
+and levels off near 0.73, while the 10th percentile keeps rising and the worst choreography only starts to improve after
+about 600 iterations, as the focused learner keeps sampling it. The spread across choreographies (standard deviation of
+$Q_c$) falls from 0.33 at iteration 80 to 0.22 at the end. We did not run an ablation with uniform sampling only, so we do
+not claim that the curriculum causes the final result; it is a cheap mechanism whose effect deserves a controlled study.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_quality.pdf}
+\caption{Curriculum quality during training. $Q_c\in[0,1]$ scores each training choreography (0: the episode ended in a
+fall; otherwise the mean posture reward, 1 being an exact match of the reference tilt). Legend: \textit{mean} over the 46
+choreographies; \textit{10th percentile}, the level that the weakest 10\% stay below; \textit{worst}, the single lowest
+choreography at each iteration.}
+\label{fig:quality}
+\end{figure}
 
 \subsection{Which failures can feedback fix?}
 Thirteen of the 56 choreographies fall even on the ideal robot when played open loop, so part of the problem lies in the
@@ -276,9 +362,15 @@ to deploy, since a zero output reproduces the original behavior.
 
 All results are in simulation. The servo, supply and floor parameters are ranges chosen to cover hobby-servo behavior,
 not measured on this unit, and the supply model in particular has not been validated. The simulation does not model
-collisions between legs other than the soles. Hardware experiments on the printed robot are the next step. Finally, one held-out choreography falls on every controller, even on the ideal robot; when a reference is infeasible
+collisions between legs other than the soles. Hardware experiments on the printed robot are the next step, starting with system identification of the servos
+(step responses under load) to replace the assumed ranges with measured ones. Finally, one held-out choreography falls on every controller, even on the ideal robot; when a reference is infeasible
 for the hardware, the remedy is to edit the reference, not to enlarge the correction. The evaluation counts falls only;
 how faithfully the corrected motion preserves the style of the choreography deserves its own measure.
+
+The policy is trained on one robot design and one choreography library. Ten held-out choreographies show that it
+transfers to unseen motions of the same library (86.2\%), but motions far from the training distribution, such as getting
+up from the floor, were excluded and remain open. The training budget was 90 minutes, and the curves suggest that
+longer training, together with the curriculum ablation above, are the natural next experiments.
 
 \section{Conclusion}
 A residual PPO policy that sees only an IMU and adds bounded leg corrections to keyframe choreographies substantially

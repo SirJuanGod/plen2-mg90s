@@ -1,0 +1,22 @@
+flowchart TB
+  subgraph S["Sampling, 2 × 4096 robots"]
+    direction LR
+    RND["Random robot:<br/>servos, supply,<br/>masses, floor, IMU"]
+    G0["GPU 0: uniform<br/>over 46 choreographies"]
+    G1["GPU 1: focused<br/>p ∝ Q90 − Qc, ≤ 10 %"]
+  end
+  subgraph L["Learning"]
+    direction LR
+    SIM["MuJoCo Warp<br/>250 Hz physics"]
+    SIM -->|"IMU only"| ACT["Actor"]
+    SIM -->|"+ privileged"| CRIT["Critic"]
+    ACT --> PPO["PPO, gradients<br/>averaged on 2 GPUs"]
+    CRIT --> PPO
+    SIM -->|"per episode"| Q["Quality Qc"]
+  end
+  DEP["Validation every 100 it. → policy.npz → Raspberry Pi 5"]
+  G0 --> SIM
+  G1 --> SIM
+  RND --> SIM
+  Q -.->|"sampling odds"| G1
+  PPO --> DEP
