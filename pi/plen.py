@@ -9,12 +9,16 @@
     python plen.py relax                  suelta los servos
     python plen.py check                  revisa todas las coreografias sin mover nada (funciona en cualquier PC)
 
+La OLED de la cabeza (pi/face.py) muestra ojos que reaccionan: segun la coreografia, mirando hacia donde se
+inclina, preocupados si el IMU nota mucha inclinacion y mareados si se cae. Sin OLED o sin IMU todo sigue funcionando.
+
 Preparacion, una sola vez: active I2C con raspi-config, anada a /boot/firmware/config.txt y reinicie:
     dtparam=i2c_arm_baudrate=400000
     dtoverlay=pwm-pio,gpio=27
     dtoverlay=pwm-pio,gpio=22
 Ejecute con sudo (los pines 27 y 22 se manejan desde /sys/class/pwm).
 """
+import atexit
 import json
 import math
 import sys
@@ -102,6 +106,19 @@ class Robot:
         time.sleep(0.005)
         self.pwm = {joint: self.find_pwm(gpio) for joint, gpio in GPIO.items()}
         self.trims = json.loads(TRIMS.read_text()) if TRIMS.exists() else {}
+        self.face = self.tilt = None
+        try:                                                   # la OLED y el IMU son opcionales
+            import face
+            self.face = face.Face()                            # su propio SMBus: compartir uno entre hilos mezcla direcciones
+            atexit.register(self.face.close)
+            self.tilt = face.Tilt(self.bus)
+        except (OSError, ImportError) as error:
+            print("cara o IMU no disponibles:", error)
+
+    def feel(self, mood, look=(0.0, 0.0)):
+        if self.face:
+            self.face.mood = mood
+            self.face.look(*look)
 
     @staticmethod
     def find_pwm(gpio):
@@ -130,19 +147,29 @@ class Robot:
             time.sleep(pause)                                  # de uno en uno, para no pedir toda la corriente a la vez
 
     def relax(self):
+        self.feel("sleepy")
         for channel in range(16):
             self.bus.write_i2c_block_data(0x40, 0x06 + 4 * channel, [0, 0, 0, 0x10])
         for pwm in self.pwm.values():
             (pwm / "enable").write_text("0")
 
     def play(self, path):
+        import face
+        mood = face.mood_for(path.stem)
         steps = targets(path)
+        self.feel("neutral")
         self.pose(steps[0], pause=0.08)
         time.sleep(1)
         start = time.monotonic()
         for i, angles in enumerate(steps):
             time.sleep(max(0, start + i * STEP_MS / 1000 - time.monotonic()))
             self.pose(angles)
+            if self.face:
+                self.face.look(*face.gaze_from(angles, JOINTS))
+                if i % 4 == 0:                                 # el IMU cada 4 pasos: no hace falta mas para la cara
+                    face.react(self.face, self.tilt, mood)
+        self.feel("happy")
+        time.sleep(1.5)
 
 
 def check():
@@ -186,12 +213,15 @@ def main(args):
         return Robot().play(motions()[slot])
     robot = Robot()
     if command == "center":
+        robot.feel("neutral")
         robot.pose([0] * len(JOINTS), pause=0.15)
     elif command == "stand":
+        robot.feel("neutral")
         robot.pose([mirrored(LEAN, j) for j in JOINTS], pause=0.08)
     elif command == "relax":
         robot.relax()
     else:
+        robot.feel("surprised", (1 if args[1].startswith("left") else -1, 0.5))   # mira hacia el servo que se mueve
         for angle in (0, 15, -15, 0):
             robot.move(args[1], angle)
             time.sleep(0.8)
