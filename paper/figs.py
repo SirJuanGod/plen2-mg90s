@@ -69,7 +69,31 @@ def quality():
     fig.savefig(OUT / "fig_quality.pdf")
 
 
+def curves():
+    """Como en la mayoria de papers de RL: recompensa, caidas y std de la politica; bruto (claro) y suavizado (grueso)."""
+    log = rows("log.csv")
+    it = [int(r["iteracion"]) for r in log]
+    panels = (("recompensa", "Reward / step"), ("caidas_por_min", "Falls / robot-min"), ("std", "Policy std"))
+    fig, axes = plt.subplots(3, 1, figsize=(3.4, 3.9), sharex=True)
+    for ax, (key, label) in zip(axes, panels):
+        raw = [float(r[key]) for r in log]
+        smooth, m = [], raw[0]
+        for v in raw:                                          # media movil exponencial, como TensorBoard
+            m = 0.7 * m + 0.3 * v
+            smooth.append(m)
+        ax.plot(it, raw, color="#9dc8f7", lw=1)
+        ax.plot(it, smooth, color="#257de0", lw=2)
+        ax.set_ylabel(label, fontsize=7)
+        ax.grid(axis="y", color=GRID, lw=0.6)
+        ax.annotate(f"{raw[-1]:.3g}", (it[-1], smooth[-1]), xytext=(3, 0), textcoords="offset points", va="center",
+                    fontsize=7, color=INK)
+    axes[-1].set(xlabel="Iteration", xlim=(0, it[-1] * 1.1))
+    fig.tight_layout(h_pad=0.4)
+    fig.savefig(OUT / "fig_curves.pdf")
+
+
 curve()
+curves()
 quality()
 if (RUN / "por_rutina.csv").exists():
     per_choreography()

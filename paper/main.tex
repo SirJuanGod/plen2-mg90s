@@ -1,5 +1,8 @@
 \documentclass[conference]{IEEEtran}
-% Double-blind submission: no author names, no links to the repository.
+% Review build (default): anonymous, no acknowledgments.
+% Camera-ready build: pdflatex -jobname=main_final "\def\FINAL{}\input{main}"
+\newif\ifreview \reviewtrue
+\ifdefined\FINAL \reviewfalse \fi
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -13,8 +16,15 @@
 
 \title{Residual Reinforcement Learning for Balance Correction of Keyframe Choreographies on a Low-Cost Hobby-Servo Humanoid}
 
+\ifreview
 \author{\IEEEauthorblockN{Anonymous Author(s)}
 \IEEEauthorblockA{Affiliation withheld for double-blind review}}
+\else
+\author{\IEEEauthorblockN{Juan Esteban Gomez Lopez}
+\IEEEauthorblockA{Semillero SAE, Universidad Santiago de Cali\\
+Cali, Colombia\\
+juan.gomez44@usc.edu.co}}
+\fi
 
 \maketitle
 
@@ -99,7 +109,8 @@ The robot is a PLEN2 whose printed parts were adapted to MG90S metal-gear micro 
 6 in the arms). A Raspberry Pi 5 runs the policy and sends commands to a 16-channel PCA9685 servo board at 50\,Hz; the two
 remaining servos use spare pins of the same board. An MPU6050 IMU sits on the board inside a backpack-shaped torso, so its
 axes are rotated with respect to the body; the fixed rotation is applied in software and a random mounting error of up
-to 3$^\circ$ is added during training. The head carries a 0.96-inch OLED display in place of the original LEDs. The
+to 3$^\circ$ is added during training. Table~\ref{tab:dof} lists the joints. The simulated robot weighs 0.715\,kg and
+stands 0.224\,m tall. The head carries a 0.96-inch OLED display in place of the original LEDs. The
 whole robot is 3D printed, and its electronics cost a small fraction of a research humanoid, which is precisely why its
 actuators are poor and its choreographies fragile.
 
@@ -110,6 +121,25 @@ actuators are poor and its choreographies fragile.
 backpack holding the servo board and Raspberry Pi 5, and an OLED face.}
 \label{fig:robot}
 \end{figure}
+
+\begin{table}[t]
+\caption{Degrees of freedom. The policy corrects only the leg joints.}
+\label{tab:dof}
+\centering
+\footnotesize
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Segment & Joints & DoF & Corrected \\
+\midrule
+Left leg  & hip yaw, roll, pitch; knee; ankle pitch, roll & 6 & yes \\
+Right leg & hip yaw, roll, pitch; knee; ankle pitch, roll & 6 & yes \\
+Left arm  & shoulder pitch, roll; elbow & 3 & no \\
+Right arm & shoulder pitch, roll; elbow & 3 & no \\
+\midrule
+Total     & & 18 & 12 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Simulation model}
 The MuJoCo model (Fig.~\ref{fig:robot}) is generated from the printed meshes with per-part masses. Physics runs at 250\,Hz and the policy at
@@ -181,26 +211,119 @@ arrow: actions stored for the next observation.}
 \end{figure}
 
 \subsection{Observations}
-The actor sees only what the real robot measures: the last six steps (0.12\,s) of gyroscope rates, an estimate of the
-gravity direction from a complementary filter, and its own previous actions, plus a preview of the reference at $t$,
-$t{+}0.1$\,s and $t{+}0.24$\,s and the reference gravity direction, for 165 inputs. The critic additionally receives
-privileged information: true orientation and velocities, center-of-mass offset from the support polygon, foot loads,
-tracking error, and the randomized parameters of the robot (asymmetric actor--critic~\cite{pinto2018}).
+The actor sees only what the real robot measures. At each step a complementary filter fuses gyroscope and accelerometer
+into the gravity direction $u_t\in\mathbb{R}^3$ seen from the torso, and the gyroscope gives the angular rate
+$\omega_t\in\mathbb{R}^3$. The actor observation is
+\begin{equation}
+\begin{split}
+o^{\mathrm{actor}}_t=\big[&(u,\omega)_{t-5:t},\ \tilde a_{t-5:t},\ q^{\mathrm{ref}}_{t},\ q^{\mathrm{ref}}_{t+5},\\
+&q^{\mathrm{ref}}_{t+12},\ 3\,(u_t-u^{\mathrm{ref}}_t)\big]\in\mathbb{R}^{165},
+\end{split}
+\end{equation}
+that is, six steps (0.12\,s) of IMU history (36 values), the last six filtered actions (72), the choreography at $t$,
+$t{+}0.1$\,s and $t{+}0.24$\,s (54), and the error (3) between the measured gravity direction and the one an ideal robot would have at this point
+of the choreography. No joint encoder is used: hobby servos do not report their position. The critic additionally
+receives 93 privileged values (asymmetric actor--critic~\cite{pinto2018}): true gravity direction and body velocities,
+center-of-mass offset from the support polygon, foot loads, joint tracking error, height error, remaining time, and the
+randomized parameters of the robot (servo speed and torque, masses, friction, zero offsets and supply voltage).
 
 \subsection{Reward}
-The reward is a weighted sum of Gaussian kernels on the torso tilt with respect to the tilt of the reference on an
-ideal robot (weight 2.0), the center of mass inside the support polygon (1.0), low torso angular velocity (0.5),
-reference height (0.4), reference load distribution between feet (0.5) and small corrections (0.6), minus penalties on
-action jerk, foot slip, servo effort and landing impacts. A fall (tilt above 50$^\circ$ or height below 55\% of the
-reference) ends the episode with a reward of $-8$. Reaching the end of the choreography is treated as a time-out, not
-as a terminal state.
+The reward is a weighted sum of six bounded terms and four penalties (Table~\ref{tab:reward}). Its reference is the
+motion of an ideal robot: the tilt, height and load distribution between the feet that the choreography produces on a
+robot without defects are precomputed and used as targets. A fall (tilt above 50$^\circ$ or height below 55\% of the
+reference) ends the episode with a reward of $-8$. Reaching the end of the choreography is treated as a time-out, not as
+a terminal state. The last column of Table~\ref{tab:reward} gives the mean weighted value of each term over the last 20
+iterations of training; Section~\ref{sec:components} discusses it.
+
+\begin{table}[t]
+\caption{Reward terms. $\theta$: angle between the measured and the reference gravity direction; $d$: distance by which
+the center of mass leaves 60\% of the support polygon; $\tilde a$: normalized correction. \textit{Final}: mean weighted
+value at the end of training (maximum = weight).}
+\label{tab:reward}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Term & Definition & Weight & Final \\
+\midrule
+Posture   & $e^{-(\theta/0.20)^2}$ & $+2.0$ & 1.677 \\
+Balance   & $e^{-(d/12\,\mathrm{mm})^2}$ & $+1.0$ & 0.973 \\
+Steady    & $e^{-\|\omega_{xy}/1.5\|^2}$, torso roll/pitch rate & $+0.5$ & 0.422 \\
+Height    & $e^{-((h-h^{\mathrm{ref}})/15\,\mathrm{mm})^2}$ & $+0.4$ & 0.382 \\
+Stepping  & $1-$ mean error of load share per foot & $+0.5$ & 0.387 \\
+Style     & $e^{-\overline{\tilde a^2}/0.15}$, small corrections & $+0.6$ & 0.264 \\
+Jerk      & $2\|\Delta\tilde a\|^2+\|\Delta^2\tilde a\|^2$ & $-0.15$ & $-0.094$ \\
+Slip      & sole speed while in contact & $-0.3$ & $-0.080$ \\
+Effort    & mean $(\tau/\tau_{\max})^2$ & $-0.1$ & $-0.015$ \\
+Impact    & total foot load above 1.6 body weights & $-0.1$ & $-0.000$ \\
+Fall      & tilt $>50^\circ$ or height $<0.55\,h^{\mathrm{ref}}$ & $-8$ & end \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 \subsection{Training}
-We use PPO~\cite{schulman2017} from RSL-RL with a $256{\times}128$ ELU actor, a $256{\times}256$ critic, 24 steps per
-environment and iteration, four epochs of four mini-batches, $\gamma=0.985$, $\lambda=0.95$, an adaptive learning rate
-with a KL target of 0.012, and mirror-symmetry data augmentation. Episodes start at the beginning of a choreography or at
-a random point. Training runs on two NVIDIA T4 GPUs with 4096 robots each, synchronized with distributed data parallel
-(Fig.~\ref{fig:train}).
+We use PPO~\cite{schulman2017} from RSL-RL~\cite{schwarke2025} with the hyperparameters of Table~\ref{tab:ppo} and
+mirror-symmetry data augmentation: every sample is also used reflected left--right. Advantages are estimated with
+generalized advantage estimation (GAE)~\cite{schulman2016gae} from the privileged critic $V_\phi$,
+\begin{equation}
+\hat A_t=\sum_{l\ge0}(\gamma\lambda)^l\delta_{t+l},\qquad
+\delta_t=r_t+\gamma V_\phi(s_{t+1})-V_\phi(s_t),
+\end{equation}
+and the actor $\pi_\theta$ maximizes the clipped surrogate
+\begin{equation}
+L(\theta)=\mathbb{E}_t\!\left[\min\!\big(\rho_t\hat A_t,\ \mathrm{clip}(\rho_t,1{-}\epsilon,1{+}\epsilon)\hat A_t\big)\right],
+\end{equation}
+where $\rho_t=\pi_\theta(a_t|o_t)/\pi_{\theta_{\mathrm{old}}}(a_t|o_t)$.
+Episodes start at the beginning of a choreography or at a random point. Training runs on two NVIDIA T4 GPUs with 4096
+robots each, synchronized with distributed data parallel (Fig.~\ref{fig:train}); Table~\ref{tab:software} lists the
+software.
+
+\begin{table}[t]
+\caption{PPO hyperparameters.}
+\label{tab:ppo}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+Parameter & Value & Parameter & Value \\
+\midrule
+Robots & $2\times4096$ & Learning rate & $5{\times}10^{-4}$ (adapt.) \\
+Steps / robot / iter. & 24 & KL target & 0.012 \\
+Transitions / iter. & 196\,608 & $\gamma$ & 0.985 \\
+Epochs & 4 & $\lambda_{\mathrm{GAE}}$ & 0.95 \\
+Mini-batches & 4 & Clip $\epsilon$ & 0.2 \\
+Actor MLP & [256,128] ELU & Entropy coef. & 0.002 \\
+Critic MLP & [256,256] ELU & Value loss coef. & 1.0 \\
+Initial action std & 0.2 (range 0.03--0.4) & Max grad.\ norm & 1.0 \\
+Obs.\ normalization & yes (clip $\pm5$) & Control rate & 50\,Hz \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\caption{Software and hardware used for training and deployment.}
+\label{tab:software}
+\centering
+\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+Component & Role \\
+\midrule
+MuJoCo 4.2.0~\cite{todorov2012} & Model, CPU evaluation \\
+MuJoCo Warp 4.2.0 / Warp 1.20.1~\cite{mjwarp} & GPU physics, 4096 robots per GPU \\
+rsl-rl-lib 6.1.0~\cite{schwarke2025} & PPO runner, GAE, symmetry \\
+PyTorch (Kaggle image) & Networks, distributed data parallel \\
+NumPy & Observations and policy on the robot \\
+Kaggle, $2\times$ NVIDIA T4 (15\,GiB), 4 vCPU & Training (free tier) \\
+Raspberry Pi 5 + PCA9685 + MPU6050 & Deployment target \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 \begin{figure}[t]
 \centering
@@ -300,8 +423,58 @@ the residual policy loses 9 (100\% to 91\%). The policy therefore does two thing
 infeasible open loop even on perfect hardware, and it absorbs most of the degradation caused by delay, backlash, weak
 torque and supply sag.
 
-\textbf{Training cost.} The 900 iterations correspond to $2\times4096$ robots $\times$ 24 steps $\times$ 900 $\approx$
-177 million control steps, about 41 days of robot time at 50\,Hz, collected in 90 minutes on two free-tier T4 GPUs.
+\subsection{Training convergence}
+Table~\ref{tab:conv} and Fig.~\ref{fig:curves} summarize training. In the first 20 iterations the falls rise (from 16 to
+39 per robot-minute) as the randomly initialized policy perturbs the choreographies; by iteration 200 they are down to 3.5, and they end at 1.3 per robot-minute, that is, one fall every 46\,s of robot time on randomized robots
+that sample all choreographies uniformly (GPU~0). The reward per step levels off after about 300 iterations, while the
+validation score keeps creeping up (Fig.~\ref{fig:curve}). The policy standard deviation first grows as the policy
+explores, then shrinks from 0.22 to 0.18 as it commits to a correction.
+
+\begin{table}[t]
+\caption{Training convergence (two T4 GPUs). Falls and reward are logged on GPU~0, whose robots sample all
+choreographies uniformly; the reward is scaled by $1/5$ as fed to PPO.}
+\label{tab:conv}
+\centering
+\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Value \\
+\midrule
+Iterations / wall-clock time & 900 / 89.2 min \\
+Control steps collected & $177\times10^{6}$ (41 days of robot time) \\
+Throughput & 33\,000 control steps/s (165\,000 physics steps/s) \\
+Reward per step, start $\rightarrow$ end & 0.677 $\rightarrow$ 0.783 \\
+Falls per robot-minute, peak $\rightarrow$ end & 38.5 (it.\ 20) $\rightarrow$ 1.3 \\
+Policy std, start $\rightarrow$ peak $\rightarrow$ end & 0.20 $\rightarrow$ 0.22 $\rightarrow$ 0.18 \\
+Validation, best (iteration) & 90.9\% (899) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_curves.pdf}
+\caption{Training curves. Top: mean reward per step. Middle: falls per robot-minute of simulated time. Bottom: standard
+deviation of the policy's Gaussian action distribution. Thin light line: value logged every 20 iterations; thick line:
+exponential moving average (factor 0.3); the label gives the last logged value.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Reward components}\label{sec:components}
+The last column of Table~\ref{tab:reward} shows where the reward comes from at convergence. Balance (0.97 of 1.0) and
+height (0.38 of 0.4) are almost saturated: the center of mass stays over the support polygon and the torso at the
+reference height. Posture reaches 0.84 of its maximum, which corresponds to a typical tilt error of about 0.08\,rad
+(5$^\circ$) relative to the ideal robot. Style is the term furthest from its maximum (0.26 of 0.6): the policy pays
+for balance with corrections, as intended, since style only asks for small corrections when they are not needed.
+Penalties stay small; the largest is jerk ($-0.09$), followed by slip ($-0.08$), and impacts are negligible.
+
+\subsection{Computational efficiency}
+The 900 iterations correspond to $2\times4096$ robots $\times$ 24 steps $\times$ 900 $\approx$ 177 million control steps,
+about 41 days of robot time at 50\,Hz, collected in 89 minutes on two GPUs of the free Kaggle tier, at about 33\,000
+control steps per second (five physics steps each). A complete study, training plus the paired evaluation, therefore
+needs no hardware beyond a laptop and a free account, which matters for the educational settings where these robots are
+used.
 
 \textbf{Curriculum dynamics.} Fig.~\ref{fig:quality} shows the quality scores during training. The mean rises quickly
 and levels off near 0.73, while the 10th percentile keeps rising and the worst choreography only starts to improve after
@@ -318,6 +491,37 @@ choreographies; \textit{10th percentile}, the level that the weakest 10\% stay b
 choreography at each iteration.}
 \label{fig:quality}
 \end{figure}
+
+\subsection{Comparison with related approaches}
+Table~\ref{tab:compare} positions this work. The platforms and tasks differ, so the comparison is qualitative: it
+concerns what the policy outputs and what the robot must sense.
+
+\begin{table}[t]
+\caption{Qualitative comparison with related learning approaches.}
+\label{tab:compare}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Work & Robot & Task & Policy output & Actor sensing \\
+\midrule
+This work & PLEN2, 18 DoF, 0.7\,kg & 56 choreographies & residual, 12 legs & 1 IMU \\
+\cite{imubiped2026} & biped, 13 DoF, 1.2\,kg & velocity walking & all joints & 1 IMU \\
+\cite{plenmlwalk} & PLEN, 9\,g servos & walking gait & all joints (TD3) & -- \\
+\cite{haarnoja2024} & miniature humanoid & soccer & all joints & proprioception \\
+\cite{johannink2019} & robot arm & block insertion & residual & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Like~\cite{imubiped2026}, the actor uses a single IMU and no joint encoders, which keeps the robot cheap; unlike it and
+the other locomotion works, the policy does not generate the motion but only corrects an existing one, which is what
+lets it keep a whole library of hand-made choreographies.
+
+\subsection{Curriculum ablation}
+\ABLATION
 
 \subsection{Which failures can feedback fix?}
 Thirteen of the 56 choreographies fall even on the ideal robot when played open loop, so part of the problem lies in the
@@ -372,13 +576,27 @@ transfers to unseen motions of the same library (86.2\%), but motions far from t
 up from the floor, were excluded and remain open. The training budget was 90 minutes, and the curves suggest that
 longer training, together with the curriculum ablation above, are the natural next experiments.
 
-\section{Conclusion}
+\section{Conclusions}
 A residual PPO policy that sees only an IMU and adds bounded leg corrections to keyframe choreographies substantially
 improves the fraction of motions a randomized hobby-servo humanoid completes, compared with open-loop playback and an
 optimized PD controller, including on choreographies never seen in training. A two-GPU curriculum that mixes uniform and
 quality-focused sampling keeps the improvement balanced across the library. Choreographies that fall even on an ideal robot
 are rescued by the learned, state-dependent correction but not by fixed PD gains or fixed offsets, which answers when a
 learned residual is worth its cost over classical tuning.
+
+Training took 89 minutes on free GPUs, and the policy is a 77\,k-parameter network that runs in NumPy, so the approach
+fits the budget of a teaching laboratory. The priority for future work is the transfer to the printed robot, starting
+with servo identification, followed by longer training, a measure of how much the corrections alter the style of each
+choreography, and recurrent policies to better infer the robot state from the IMU history.
+
+\ifreview\else
+\section*{Acknowledgments}
+This work was carried out at the Robotics Laboratory of the Universidad Santiago de Cali, Cali, Valle del Cauca,
+Colombia. The authors thank the Dirección General de Investigaciones (DGI) of the Universidad Santiago de Cali for the
+financial support granted through its Mobility Call, which made the presentation of this work possible. We also thank
+the SAE Research Seedbed (Semillero SAE) and the GIEIAM Research Group for their technical and scientific support
+during the development of this project.
+\fi
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

@@ -5,3 +5,5 @@
 *.blg
 *.bbl
 *.out
+main_final.*
+!main_final.pdf
