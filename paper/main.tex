@@ -37,7 +37,8 @@ The policy is trained with proximal policy optimization (PPO) in MuJoCo Warp on 
 its own randomized servo speed, torque, backlash, delay, pulse-width quantization, supply voltage drop, mass errors
 and floor stiffness.
 To keep all choreographies improving at the same pace, one GPU samples them uniformly and a second GPU oversamples the
-ones with the lowest measured quality, capped at 10\% each.
+ones with the lowest measured quality, capped at 10\% each; against uniform sampling, this leaves the mean unchanged but
+lifts the five weakest choreographies from 33\% to 51\%.
 On paired trials with the same randomized robots, the residual policy keeps the robot standing in
 \RESpolicyTrain\ of training choreographies and \RESpolicyHeld\ of unseen ones, against \RESpdTrain\ and \RESpdHeld\
 for an optimized PD balance controller and \RESfixedTrain\ and \RESfixedHeld\ for open-loop playback (McNemar test, $p<\RESp$).
@@ -479,8 +480,8 @@ used.
 \textbf{Curriculum dynamics.} Fig.~\ref{fig:quality} shows the quality scores during training. The mean rises quickly
 and levels off near 0.73, while the 10th percentile keeps rising and the worst choreography only starts to improve after
 about 600 iterations, as the focused learner keeps sampling it. The spread across choreographies (standard deviation of
-$Q_c$) falls from 0.33 at iteration 80 to 0.22 at the end. We did not run an ablation with uniform sampling only, so we do
-not claim that the curriculum causes the final result; it is a cheap mechanism whose effect deserves a controlled study.
+$Q_c$) falls from 0.33 at iteration 80 to 0.22 at the end. Section~\ref{sec:ablation} tests whether this is due to the
+curriculum.
 
 \begin{figure}[t]
 \centering
@@ -520,8 +521,38 @@ Like~\cite{imubiped2026}, the actor uses a single IMU and no joint encoders, whi
 the other locomotion works, the policy does not generate the motion but only corrects an existing one, which is what
 lets it keep a whole library of hand-made choreographies.
 
-\subsection{Curriculum ablation}
-\ABLATION
+\subsection{Curriculum ablation}\label{sec:ablation}
+To isolate the curriculum, we trained a second policy with identical code, seed, budget and hardware, except that the
+robots of both GPUs sample choreographies uniformly. Both policies were then evaluated on the same 32 randomized robots
+per choreography (Table~\ref{tab:ablation}). On the training choreographies the mean is the same within noise (89.2\% vs.\
+88.5\%, McNemar $p=0.46$), so the curriculum does not buy a higher average. What it changes is the distribution: the
+five weakest training choreographies average 50.6\% with the curriculum and 33.1\% without it, the weakest rises from 0\%
+to 41\%, and the spread across choreographies drops from 0.22 to 0.16. The largest gains are on the two Ina Bauer
+choreographies (28: 6\%$\rightarrow$72\%; 2A: 0\%$\rightarrow$59\%), which the uniform policy does not complete even on the
+ideal robot (2A), and the price is paid by easier choreographies (e.g.\ 0E: 84\%$\rightarrow$41\%). On the held-out
+choreographies the curriculum policy is also better (83.4\% vs.\ 79.7\%, $p=0.029$). Each variant was trained with a
+single seed, so these differences should be confirmed with several seeds.
+
+\begin{table}[t]
+\caption{Curriculum ablation: two-GPU balanced curriculum vs.\ uniform sampling on both GPUs. Same seed, budget and
+evaluation robots (32 per choreography, CPU MuJoCo). $p$: exact McNemar test.}
+\label{tab:ablation}
+\centering
+\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Metric & Curriculum & Uniform & $p$ \\
+\midrule
+Training choreographies, finished standing & 89.2\% & 88.5\% & 0.46 \\
+Held-out choreographies, finished standing & 83.4\% & 79.7\% & 0.029 \\
+Ideal robot, training choreographies & 100\% & 98\% & -- \\
+Mean of the 5 weakest training choreographies & 50.6\% & 33.1\% & -- \\
+Weakest training choreography & 41\% & 0\% & -- \\
+Std.\ across training choreographies & 0.16 & 0.22 & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 \subsection{Which failures can feedback fix?}
 Thirteen of the 56 choreographies fall even on the ideal robot when played open loop, so part of the problem lies in the
@@ -573,14 +604,15 @@ how faithfully the corrected motion preserves the style of the choreography dese
 
 The policy is trained on one robot design and one choreography library. Ten held-out choreographies show that it
 transfers to unseen motions of the same library (86.2\%), but motions far from the training distribution, such as getting
-up from the floor, were excluded and remain open. The training budget was 90 minutes, and the curves suggest that
-longer training, together with the curriculum ablation above, are the natural next experiments.
+up from the floor, were excluded and remain open. The training budget was 90 minutes and each variant used a single seed; longer training and several seeds per
+variant are the natural next experiments.
 
 \section{Conclusions}
 A residual PPO policy that sees only an IMU and adds bounded leg corrections to keyframe choreographies substantially
 improves the fraction of motions a randomized hobby-servo humanoid completes, compared with open-loop playback and an
 optimized PD controller, including on choreographies never seen in training. A two-GPU curriculum that mixes uniform and
-quality-focused sampling keeps the improvement balanced across the library. Choreographies that fall even on an ideal robot
+quality-focused sampling does not raise the average, but it balances the library: the weakest choreographies improve
+from 33\% to 51\% on average, and the policy generalizes better to unseen choreographies. Choreographies that fall even on an ideal robot
 are rescued by the learned, state-dependent correction but not by fixed PD gains or fixed offsets, which answers when a
 learned residual is worth its cost over classical tuning.
 
