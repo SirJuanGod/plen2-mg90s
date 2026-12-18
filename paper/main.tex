@@ -1,0 +1,294 @@
+\documentclass[conference]{IEEEtran}
+% Double-blind submission: no author names, no links to the repository.
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{xcolor}
+\usepackage{url}
+\input{results}
+
+\begin{document}
+
+\title{Residual Reinforcement Learning for Balance Correction of Keyframe Choreographies on a Low-Cost Hobby-Servo Humanoid}
+
+\author{\IEEEauthorblockN{Anonymous Author(s)}
+\IEEEauthorblockA{Affiliation withheld for double-blind review}}
+
+\maketitle
+
+\begin{abstract}
+Small humanoid robots built from 9\,g hobby servos usually play hand-authored keyframe choreographies open loop, so
+servo backlash, delay, weak torque and supply sag make them fall.
+We study a residual policy that keeps the choreography and adds bounded corrections to the twelve leg joints,
+using only an inertial measurement unit (IMU) mounted at an arbitrary orientation inside the robot.
+The policy is trained with proximal policy optimization (PPO) in MuJoCo Warp on thousands of simulated robots, each with
+its own randomized servo speed, torque, backlash, delay, pulse-width quantization, supply voltage drop, mass errors
+and floor stiffness.
+To keep all choreographies improving at the same pace, one GPU samples them uniformly and a second GPU oversamples the
+ones with the lowest measured quality, capped at 10\% each.
+On paired trials with the same randomized robots, the residual policy keeps the robot standing in
+\RESpolicyTrain\ of training choreographies and \RESpolicyHeld\ of unseen ones, against \RESpdTrain\ and \RESpdHeld\
+for an optimized PD balance controller and \RESfixedTrain\ and \RESfixedHeld\ for open-loop playback (McNemar test, $p<\RESp$).
+Thirteen choreographies fall even on an ideal robot when played open loop; a PD controller re-tuned per choreography and
+the best constant leg offset do not rescue the hardest ones, while the residual policy completes all 46 training
+choreographies on the ideal robot. State-dependent, time-varying correction is what these references need.
+\end{abstract}
+
+\begin{IEEEkeywords}
+residual reinforcement learning, sim-to-real, domain randomization, humanoid robots, hobby servos, balance control
+\end{IEEEkeywords}
+
+\section{Introduction}
+Low-cost humanoids such as the open-source PLEN2 design~\cite{plen2} are popular in education because they are 3D
+printed and driven by inexpensive servos. Their motions are libraries of keyframe choreographies (walking, dancing,
+kicking, carrying a box) authored by hand and replayed open loop. On real hardware this replay is fragile: hobby servos
+have gear backlash, tens of milliseconds of command delay, torque that drops with battery voltage, and a coarse
+pulse-width resolution. A choreography that works on one unit may fail on another.
+
+Two classical remedies exist. The first is to add a feedback controller, typically proportional--derivative (PD)
+action on hip and ankle joints driven by the measured torso tilt. The second is to learn a full controller with
+reinforcement learning (RL), as done for quadrupeds and humanoids with high-quality actuators~\cite{hwangbo2019,rudin2022}.
+The first leaves performance on the table; the second discards the choreography, which is the very thing the user
+wants to see.
+
+Residual RL~\cite{johannink2019,silver2018} sits between them: the learned policy outputs a correction that is added to
+an existing controller. We apply it to choreography playback: the reference trajectory is kept, the arms are never
+touched (they carry the style of the motion), and the policy may only add a bounded offset to the legs. Our
+contributions are:
+\begin{itemize}
+\item A residual balance policy for keyframe choreographies that uses only an IMU and runs on a Raspberry Pi with
+NumPy, with the same code used in simulation and on the robot.
+\item A domain-randomization model for 9\,g hobby servos and a shared supply, including delay, backlash, pulse-width
+quantization and voltage sag under total current, trained on thousands of parallel robots in MuJoCo Warp.
+\item A two-GPU curriculum in which one learner samples choreographies uniformly and the other oversamples the
+weakest ones, with a cap that prevents infeasible choreographies from absorbing the training budget.
+\item A paired statistical comparison against open-loop playback and an optimized PD controller, and an analysis
+of choreographies that fall even on an ideal robot, which fixed gains and fixed offsets cannot rescue but the learned
+residual can.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Learned locomotion and sim-to-real.} Dynamics randomization~\cite{peng2018sim2real,tobin2017} and actuator
+modeling~\cite{hwangbo2019} made it possible to transfer policies trained in simulation to legged robots. Massively
+parallel simulation on GPUs shortened training to minutes~\cite{rudin2022}; we follow that recipe with MuJoCo~\cite{todorov2012}
+and its GPU port MuJoCo Warp~\cite{mjwarp}, and the RSL-RL library~\cite{schwarke2025}.
+
+\textbf{Residual policies.} Residual RL learns a correction on top of a hand-designed controller, which speeds up
+learning and keeps the behavior of the base controller~\cite{johannink2019,silver2018}. Motion-imitation methods such
+as DeepMimic~\cite{peng2018deepmimic} instead learn a full policy that tracks a reference clip; our setting keeps the
+reference as the base command and restricts the policy to small leg offsets.
+
+\textbf{Small humanoids.} Prior work on the PLEN platform trained a walking gait from scratch with TD3 in
+PyBullet~\cite{plenmlwalk}. We address the complementary problem of making an existing library of choreographies robust
+on servos with poor dynamics.
+
+\section{System}
+\subsection{Robot}
+The robot is a PLEN2 whose printed parts were adapted to MG90S metal-gear micro servos (18 servos: 12 in the legs,
+6 in the arms). A Raspberry Pi 5 runs the policy and sends commands to a 16-channel PCA9685 servo board at 50\,Hz; the two
+remaining servos use spare pins of the same board. An MPU6050 IMU sits on the board inside a backpack-shaped torso, so its
+axes are rotated with respect to the body; the fixed rotation is applied in software and a random mounting error of up
+to 3$^\circ$ is added during training.
+
+\subsection{Simulation model}
+The MuJoCo model is generated from the printed meshes with per-part masses. Physics runs at 250\,Hz and the policy at
+50\,Hz. Only the soles collide with the floor and with each other. Joint commands are clipped to the angles at which the
+printed parts collide, measured on the CAD model. The choreographies are the 64 keyframe motions of the original PLEN2
+library, resampled to 50\,Hz and held for 0.6\,s at the end. Eight are excluded (getting up from the floor, and motions in
+which the arms hit the torso), ten are held out for testing, and 46 are used for training.
+
+\subsection{Randomization}
+Every simulated robot draws its own parameters at reset (Table~\ref{tab:rand}). The servo model includes a speed limit,
+a torque limit, backlash, a command delay, a zero offset per horn and an armature term for the reflected rotor inertia.
+The supply is a voltage source with internal resistance and a current limit: the servo torque and speed scale with the
+voltage that remains after the total current of all servos (and, optionally, the Raspberry Pi) is drawn. Commands are
+quantized to the 4.9\,$\mu$s step of the PCA9685 at 50\,Hz, with a random phase per servo. The IMU has bias, noise,
+saturation and a mounting error, and random pushes are applied to the torso.
+
+\begin{table}[t]
+\caption{Randomized parameters (uniform ranges, drawn per robot at reset).}
+\label{tab:rand}
+\centering
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Range \\
+\midrule
+Servo speed & 3.0--9.1 rad/s \\
+Servo torque scale & 0.75--1.05 \\
+Backlash & 0.026--0.069 rad \\
+Command delay & 40--96 ms \\
+Horn zero error & $\pm 2^\circ$ \\
+Reflected inertia & 0.5--3.0 $\times 10^{-4}$ kg\,m$^2$ \\
+Body mass scale / per-part error & 0.90--1.12 / $\pm 10\%$ \\
+Center-of-mass shift & $\pm 6$ mm \\
+Foot friction & 0.45--1.10 \\
+Floor contact time constant & 8--30 ms \\
+Supply resistance / current limit & 0.05--0.25 $\Omega$ / 3--8 A \\
+IMU mounting error & $\pm 3^\circ$ \\
+PWM quantization & 4.9 $\mu$s steps \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method}
+\subsection{Residual action}
+Let $q^{\mathrm{ref}}_t$ be the choreography command for all 18 joints. The policy outputs $a_t\in[-1,1]^{12}$ for the
+leg joints (hip yaw, hip roll, hip pitch, knee, ankle pitch, ankle roll on each side). The command sent to the servos is
+\begin{equation}
+q_t = \mathrm{clip}\!\left(q^{\mathrm{ref}}_t + S\,\tilde a_t,\; q^{\min}, q^{\max}\right),
+\end{equation}
+\begin{equation}
+\tilde a_t = \beta \tilde a_{t-1} + (1-\beta) a_t ,
+\end{equation}
+where $S$ holds the maximum correction per joint (6$^\circ$ hip yaw, 18$^\circ$ roll joints, 20$^\circ$ pitch joints),
+$\beta=0.5$ is a first-order filter that is part of the trained system, and $q^{\min},q^{\max}$ are the collision stops.
+The arms always follow the reference.
+
+\subsection{Observations}
+The actor sees only what the real robot measures: the last six steps (0.12\,s) of gyroscope rates, an estimate of the
+gravity direction from a complementary filter, and its own previous actions, plus a preview of the reference at $t$,
+$t{+}0.1$\,s and $t{+}0.24$\,s and the reference gravity direction, for 165 inputs. The critic additionally receives
+privileged information: true orientation and velocities, center-of-mass offset from the support polygon, foot loads,
+tracking error, and the randomized parameters of the robot (asymmetric actor--critic~\cite{pinto2018}).
+
+\subsection{Reward}
+The reward is a weighted sum of Gaussian kernels on the torso tilt with respect to the tilt of the reference on an
+ideal robot (weight 2.0), the center of mass inside the support polygon (1.0), low torso angular velocity (0.5),
+reference height (0.4), reference load distribution between feet (0.5) and small corrections (0.6), minus penalties on
+action jerk, foot slip, servo effort and landing impacts. A fall (tilt above 50$^\circ$ or height below 55\% of the
+reference) ends the episode with a reward of $-8$. Reaching the end of the choreography is treated as a time-out, not
+as a terminal state.
+
+\subsection{Training}
+We use PPO~\cite{schulman2017} from RSL-RL with a $256{\times}128$ ELU actor, a $256{\times}256$ critic, 24 steps per
+environment and iteration, four epochs of four mini-batches, $\gamma=0.985$, $\lambda=0.95$, an adaptive learning rate
+with a KL target of 0.012, and mirror-symmetry data augmentation. Episodes start at the beginning of a choreography or at
+a random point. Training runs on two NVIDIA T4 GPUs with 4096 robots each, synchronized with distributed data parallel.
+
+\textbf{Balanced curriculum.} For each choreography $c$ we keep a quality score $Q_c\in[0,1]$: zero when the episode ends
+in a fall and the mean posture reward otherwise, smoothed over episodes from both GPUs. The robots of the first GPU sample
+choreographies uniformly. The robots of the second GPU sample with probability proportional to
+$\max(Q_{90}-Q_c,\,0.01)$, where $Q_{90}$ is the 90th percentile of the scores, capped at 10\% per choreography.
+The uniform half prevents forgetting; the focused half lifts the weakest choreographies; the cap keeps choreographies that
+cannot be fixed from absorbing the budget.
+
+\subsection{Baselines}
+\textit{Open loop} replays the reference. \textit{PD} adds hip and ankle corrections proportional to the estimated tilt
+and to the gyroscope rate in pitch and roll (eight gains), tuned by the cross-entropy method on the training
+choreographies with randomized robots.
+
+\section{Experiments}
+\subsection{Protocol}
+Each controller runs every choreography with the same set of 32 randomized robots (same seeds), so results are paired.
+The metric is the fraction of (choreography, robot) pairs that finish standing. Differences between controllers are tested
+with an exact McNemar test on the discordant pairs~\cite{mcnemar1947}. We also report the result on a single ideal robot
+(catalog servo, no defects) to separate failures caused by imperfect hardware from failures of the choreography itself.
+
+\subsection{Results}
+Table~\ref{tab:main} summarizes the paired comparison. The residual policy more than doubles the fraction of
+completed choreographies relative to the optimized PD controller, both on training choreographies and on the ten held-out
+ones, and the McNemar tests show that the gain is not due to chance (645 pairs won against 11 lost on training
+choreographies, 164 against 2 on held-out ones). On the ideal robot, the policy completes all training choreographies and
+9 of the 10 held-out ones. The mean correction is about 5$^\circ$, well below the bounds. Fig.~\ref{fig:curve} shows the
+validation score during training: it was still rising when the 90-minute budget ended, so longer training may help.
+Fig.~\ref{fig:per} breaks the result down by choreography.
+
+\begin{table}[t]
+\caption{Fraction of (choreography, robot) pairs finishing standing. 32 randomized robots per choreography, the same
+for every controller. Ideal: one robot without defects.}
+\label{tab:main}
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Training (46)} & \multicolumn{2}{c}{Held out (10)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Controller & Random. & Ideal & Random. & Ideal \\
+\midrule
+Open loop        & 38.0\% & 78\% & 31.2\% & 70\% \\
+Optimized PD     & 47.8\% & 83\% & 35.6\% & 70\% \\
+Residual policy  & \textbf{90.9\%} & \textbf{100\%} & \textbf{86.2\%} & \textbf{90\%} \\
+\midrule
+\multicolumn{5}{@{}l}{McNemar, policy vs.\ PD: $p=1.5{\times}10^{-174}$ (train.),} \\
+\multicolumn{5}{@{}l}{$p=3.0{\times}10^{-46}$ (held out)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_curve.pdf}
+\caption{Validation score (fraction of training choreographies finished standing, 12 randomized robots each) during training.}
+\label{fig:curve}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_per_choreo.pdf}
+\caption{Fraction finishing standing per choreography with 32 randomized robots, sorted by the residual policy.
+Held-out choreographies are marked with *. Evaluated with CPU MuJoCo, so totals differ slightly from Table~\ref{tab:main}
+(89.2\% and 83.4\% for the policy).}
+\label{fig:per}
+\end{figure*}
+
+\subsection{Which failures can feedback fix?}
+Thirteen of the 56 choreographies fall even on the ideal robot when played open loop, so part of the problem lies in the
+references themselves. We asked whether simpler corrections are enough for the hardest of them (Table~\ref{tab:hard}):
+(i) a PD controller re-tuned by the cross-entropy method on each choreography alone, and (ii) the best constant offset of
+the twelve leg joints within the residual bounds, found by the same method. Neither completes any of them on randomized
+robots, and the per-choreography PD does not complete them on the ideal robot either. Clipping by the collision stops
+changes these references by less than 1$^\circ$ at the legs, so it is not the cause.
+
+The residual policy, in contrast, completes every one of them on the ideal robot and 41--97\% of them on randomized
+robots. These choreographies need a correction that changes with the phase of the motion and with the measured state,
+which neither fixed gains nor a fixed offset can provide. The only choreography the policy never completes is a held-out
+one-foot balance (2B), the mirror image of a training choreography (2D); it falls on every controller and on the ideal
+robot, which points to a reference that is infeasible for this hardware.
+
+\begin{table}[t]
+\caption{Hardest training choreographies: fraction finishing standing with randomized robots (32 per choreography for
+open loop, PD and policy; 64 for the per-choreography PD), and whether the ideal robot finishes.}
+\label{tab:hard}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Randomized robots} & Ideal \\
+\cmidrule(lr){2-5}
+Choreo. & Open & PD & PD (own) & Policy & Open/Pol. \\
+\midrule
+Put down low (12)   & 0\% & 0\% & 0\% & 97\% & fall/stand \\
+Long dribble (18)   & 0\% & 0\% & 0\% & 47\% & fall/stand \\
+Ina Bauer L (28)    & 0\% & 0\% & 0\% & 72\% & fall/stand \\
+Ina Bauer R (2A)    & 0\% & 0\% & 0\% & 59\% & fall/stand \\
+Balance on R (2D)   & 0\% & 0\% & 0\% & 41\% & fall/stand \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Limitations}
+The residual formulation keeps the identity of each choreography while letting a small network absorb the defects of
+cheap hardware. Restricting the action to the legs and bounding it keeps the motion recognizable and makes the policy safe
+to deploy, since a zero output reproduces the original behavior.
+
+All results are in simulation. The servo, supply and floor parameters are ranges chosen to cover hobby-servo behavior,
+not measured on this unit, and the supply model in particular has not been validated. The simulation does not model
+collisions between legs other than the soles. Hardware experiments on the printed robot are the next step. Finally, one held-out choreography falls on every controller, even on the ideal robot; when a reference is infeasible
+for the hardware, the remedy is to edit the reference, not to enlarge the correction. The evaluation counts falls only;
+how faithfully the corrected motion preserves the style of the choreography deserves its own measure.
+
+\section{Conclusion}
+A residual PPO policy that sees only an IMU and adds bounded leg corrections to keyframe choreographies substantially
+improves the fraction of motions a randomized hobby-servo humanoid completes, compared with open-loop playback and an
+optimized PD controller, including on choreographies never seen in training. A two-GPU curriculum that mixes uniform and
+quality-focused sampling keeps the improvement balanced across the library. Choreographies that fall even on an ideal robot
+are rescued by the learned, state-dependent correction but not by fixed PD gains or fixed offsets, which answers when a
+learned residual is worth its cost over classical tuning.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
