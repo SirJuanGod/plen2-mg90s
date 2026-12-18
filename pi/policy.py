@@ -14,7 +14,9 @@ SENSOR_TO_ROBOT = np.array([[0, 0, -1], [1, 0, 0], [0, -1, 0]], float)
 # Articulaciones que corrige la red (grados maximos). Los brazos no se tocan: son el estilo de la coreografia.
 LEGS = ["thigh_yaw", "thigh_roll", "thigh_pitch", "knee_pitch", "foot_pitch", "foot_roll"]
 CORRECTED = [f"{side}_{joint}" for side in ("left", "right") for joint in LEGS]
-MAX_FIX = np.tile([4, 10, 14, 14, 14, 10], 2)
+MAX_FIX = np.tile([6, 18, 20, 20, 20, 18], 2)
+# Grados (pierna izquierda) donde chocan las piezas impresas, con 1-2 de margen; la derecha lleva el signo cambiado
+STOPS = {"thigh_roll": (-21, 90), "thigh_pitch": (-52, 90), "knee_pitch": (-110, 13.5), "foot_pitch": (-80, 80), "foot_roll": (-40, 24)}
 SMOOTH = 0.5                   # filtro de la accion: 0 = sin filtro. Va dentro del entrenamiento
 PREVIEW = (0, 5, 12)           # pasos de la coreografia que ve la red: ahora, +0.1 s y +0.24 s
 HISTORY = 6                    # pasos de IMU y acciones que recuerda (0.12 s)
@@ -84,6 +86,12 @@ class Network:
             if i < len(self.layers) - 1:
                 x = np.where(x > 0, x, np.exp(np.minimum(x, 0)) - 1)        # ELU
         return x
+
+
+def stops(joints):
+    """Minimo y maximo en grados que se puede mandar a cada articulacion."""
+    both = [(side, STOPS.get(name, (-90, 90))) for side, name in (j.split("_", 1) for j in joints)]
+    return np.array([(lo, hi) if side == "left" else (-hi, -lo) for side, (lo, hi) in both], float).T
 
 
 def resample(steps, step_s):

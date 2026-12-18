@@ -58,7 +58,7 @@ def build():
     for geom in spec.geoms:
         foot = "/foot_" in (geom.name or "")
         if geom.name != "floor":
-            geom.contype, geom.conaffinity = (0, 1) if foot else (0, 0)
+            geom.contype, geom.conaffinity = (1, 1) if foot else (0, 0)       # los pies tambien chocan entre si
     model = spec.compile()
     for side in ("left", "right"):
         body = spec.body(f"{side}_foot_roll")
@@ -192,6 +192,8 @@ class Env:
         self.length = np.array([len(t) for t in tracks])
         far = self.length.max() + max(pi.PREVIEW) + 1
         self.track = np.stack([np.vstack([t, np.repeat(t[-1:], far - len(t), 0)]) for t in tracks])
+        self.low, self.high = np.radians(pi.stops(self.joints))
+        self.track = np.clip(self.track, self.low, self.high)
         self.up_ref, self.height_ref, self.load_ref = self._reference()
 
         b = self.b
@@ -212,7 +214,8 @@ class Env:
         self.sent = np.zeros((n, 8, m.nu))                     # ultimas ordenes, para el retardo
         self.volt = np.ones(n)                                 # voltaje de los servos / VOLT
         self.robot = {}
-        self.fail = np.full(len(self.slots), 0.5)              # fallos recientes de cada coreografia
+        self.odds = np.full(len(self.slots), 1 / len(self.slots))     # reparto de coreografias de los robots de refuerzo
+        self.focus = np.zeros(n, bool)                         # robots de refuerzo; los demas las practican todas por igual
         self.prev = np.zeros((n, 2, len(self.fix)))
         self.last_sole = np.zeros((n, 2, 3))
         self.reset(np.arange(n))
@@ -279,8 +282,7 @@ class Env:
         self.b.reset(ids, stage=mujoco.mjtStage.mjSTAGE_NONE)
         self.randomize(ids)
         if slots is None:
-            p = 0.15 + self.fail                               # se practican mas las que peor salen
-            slots = g.choice(len(self.slots), c, p=p / p.sum())
+            slots = np.where(self.focus[ids], g.choice(len(self.slots), c, p=self.odds), g.integers(len(self.slots), size=c))
         self.k[ids] = slots
         start = np.where(g.random(c) < 0.5, 0, (g.random(c) * (self.length[slots] - 60)).astype(int)) if self.random_start else 0
         self.t[ids] = start
@@ -330,6 +332,7 @@ class Env:
         order = self.track[self.k, np.minimum(self.t + 1, self.track.shape[1] - 1)]
         action = self.eyes.act(raw)
         order[:, self.fix] += np.radians(action)
+        order = np.clip(order, self.low, self.high)            # la Raspberry nunca manda un giro en el que chocan piezas
         if self.realism["pwm"]:                                # cada servo cae en su propia rejilla de pulsos
             order = (np.round(order / PWM + r["phase"]) - r["phase"]) * PWM
         order = order + r["zero"]

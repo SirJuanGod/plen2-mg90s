@@ -21,7 +21,7 @@ from env import ROOT, WEIGHTS, Env, pi
 from evaluate import TRAIN, run
 
 RUNS = Path(__file__).parent / "runs"
-RANK = int(os.environ.get("LOCAL_RANK", 0))                    # torchrun: un proceso por GPU
+RANK, WORLD = int(os.environ.get("LOCAL_RANK", 0)), int(os.environ.get("WORLD_SIZE", 1))      # torchrun: un proceso por GPU
 DEVICE = f"cuda:{RANK}" if torch.cuda.is_available() else "cpu"
 
 
@@ -58,6 +58,11 @@ class PlenEnv(VecEnv):
         self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=DEVICE)
         self.tables = [(torch.as_tensor(p, device=DEVICE), torch.as_tensor(s, dtype=torch.float32, device=DEVICE))
                        for p, s in mirror_tables(e.joints)]
+        # La primera GPU practica todas las coreografias por igual; la segunda, las que peor salen (con una GPU, a medias)
+        e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1
+        self.quality = np.full(len(e.slots), 0.5)              # 0 = siempre se cae, 1 = entera y con la postura exacta
+        self.seen = np.zeros((2, len(e.slots)))                # suma de calidades y numero de intentos desde la ultima cuenta
+        self.posture = np.zeros((2, n))                        # suma de postura y pasos del intento en curso
         self.totals = dict(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
         e.step(np.zeros((n, self.num_actions)))                # rellena las medidas que usa el critico
 
@@ -73,7 +78,10 @@ class PlenEnv(VecEnv):
         e = self.env
         reward, fell, over = e.step(actions.cpu().numpy())
         ended = fell | over                                    # acabar la coreografia no es fracasar: rsl_rl lo estima
-        np.add.at(e.fail, e.k[ended], 0.02 * (fell[ended] - e.fail[e.k[ended]]))
+        self.posture += [e.terms["posture"], np.ones(e.n)]
+        done = np.where(fell, 0, self.posture[0] / self.posture[1])[ended]
+        np.add.at(self.seen, (slice(None), e.k[ended]), [done, np.ones(len(done))])
+        self.posture[:, ended] = 0
         e.reset(np.flatnonzero(ended))
         self.episode_length_buf += 1
         self.episode_length_buf[torch.as_tensor(ended, device=DEVICE)] = 0
@@ -82,6 +90,25 @@ class PlenEnv(VecEnv):
         for key, value in e.terms.items():
             t[key] += WEIGHTS[key] * float(np.nanmean(value))
         return self.get_observations(), self.tensor(reward / 5), torch.as_tensor(ended, device=DEVICE), {"time_outs": self.tensor(over)}
+
+
+    def level(self):
+        """Junta lo visto en todas las GPU y reparte los robots de refuerzo segun lo que le falta a cada coreografia."""
+        seen = torch.as_tensor(self.seen, dtype=torch.float32, device=DEVICE)
+        if WORLD > 1:
+            torch.distributed.all_reduce(seen)
+        total, count = seen.cpu().numpy().astype(float)
+        self.quality += (1 - 0.98 ** count) * (total / count.clip(1) - self.quality)
+        self.seen[:] = 0
+        self.env.odds = odds(self.quality)
+
+
+def odds(quality, most=0.10):
+    """Mas robots cuanto mas lejos de las mejores, sin que una imposible se lleve mas de "most" del refuerzo."""
+    p = np.clip(np.percentile(quality, 90) - quality, 0.01, None)
+    for _ in range(50):
+        p = np.minimum(p / p.sum(), most)
+    return p / p.sum()
 
 
 def mirror(env, obs=None, actions=None):
@@ -102,7 +129,7 @@ CONFIG = dict(
                    value_loss_coef=1.0, entropy_coef=0.002, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
                    desired_kl=0.012, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
     actor=dict(class_name="MLPModel", hidden_dims=[256, 128], activation="elu", obs_normalization=True,
-               distribution_cfg=dict(class_name="GaussianDistribution", init_std=0.3, std_range=(0.05, 0.6))),
+               distribution_cfg=dict(class_name="GaussianDistribution", init_std=0.2, std_range=(0.03, 0.4))),
     critic=dict(class_name="MLPModel", hidden_dims=[256, 256], activation="elu", obs_normalization=True))
 
 
@@ -148,9 +175,12 @@ def main():
         runner.load(str(out / "last.pt"))
     log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
     log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
+    levels = csv.writer(open(os.devnull if RANK else out / "calidad.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
+    levels.writerow(["iteracion", *env.env.slots])
     start, state = time.time(), dict(best=-1.0, valid=0.0)
 
     def every(runner, it, losses, stats):
+        env.level()
         if RANK == 0:
             report(it)
         stop = torch.tensor(time.time() - start > args.hours * 3600, dtype=torch.int, device=DEVICE)
@@ -163,7 +193,7 @@ def main():
         if it % 100 == 99:
             export(runner, out / "last.npz")
             runner.save(str(out / "last.pt"))
-            state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 6, seed=777)[0].mean())  # la tarea elige, no la recompensa
+            state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 12, seed=777)[0].mean())  # la tarea elige, no la recompensa
             if state["valid"] > state["best"]:
                 state["best"] = state["valid"]
                 export(runner, out / "best.npz")
@@ -177,6 +207,10 @@ def main():
                           f"{runner.alg.learning_rate:.1e}", *[f"{t[k] / steps:.3f}" for k in WEIGHTS]])
             print(f"it {it:5} {minutes:6.1f} min  recompensa {t['reward'] / steps:6.3f}  caidas/min {falls:5.1f}  "
                   f"de pie {state['valid']:.1%} (mejor {max(state['best'], 0):.1%})  std {std:.2f}", flush=True)
+            levels.writerow([it, *env.quality.round(3)])
+            worst = np.argsort(env.quality)[:6]
+            print(f"         calidad media {env.quality.mean():.2f}, desigualdad {env.quality.std():.3f}, peores: " +
+                  "  ".join(f"{env.env.slots[k]} {env.quality[k]:.2f}" for k in worst), flush=True)
         if it % 20 == 0 or it % 100 == 99:
             t.update(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
 

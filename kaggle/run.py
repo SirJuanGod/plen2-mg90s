@@ -28,6 +28,6 @@ run(*on(2, "rl/train.py", "--hours", str(HOURS)))
 with open("/kaggle/working/evaluacion.txt", "w") as out:
     subprocess.run([sys.executable, "-u", "rl/evaluate.py"], cwd=work, check=True, stdout=out)
 print(open("/kaggle/working/evaluacion.txt").read())
-for f in ("pi/policy.npz", "rl/runs/base/log.csv", "rl/runs/base/last.pt", "rl/runs/base/best.npz"):
+for f in ("pi/policy.npz", "rl/runs/base/log.csv", "rl/runs/base/last.pt", "rl/runs/base/best.npz", "rl/runs/base/calidad.csv"):
     shutil.copy(work / f, "/kaggle/working/")
 shutil.rmtree(work)                                            # solo quedan los resultados como salida

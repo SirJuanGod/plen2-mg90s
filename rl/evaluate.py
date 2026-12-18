@@ -14,6 +14,7 @@ from env import EXCLUDED, HELD_OUT, IDEAL, RANDOM, ROOT, Env, pi, plen
 
 TRAIN = [k for k in plen.motions() if k not in EXCLUDED | HELD_OUT]
 PD_FILE = Path(__file__).parent / "pd.npy"
+PD_UNITS = np.tile([4, 10, 14, 14, 14, 10], 2)            # grados por unidad con los que se optimizo pd.npy
 PITCH = np.array([0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0.]), np.array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0.])    # cadera, tobillo
 ROLL = np.array([0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0.]), np.array([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1.])
 
@@ -31,7 +32,7 @@ def pd(gains):
         for k, (axes, t, w) in enumerate(((PITCH, tilt[:, 0], gyro[:, 1]), (ROLL, tilt[:, 1], gyro[:, 0]))):
             for j, joint in enumerate(axes):
                 out = out + (g[:, k, j, 0] * t + g[:, k, j, 1] * w)[:, None] * joint
-        return out
+        return out * PD_UNITS / pi.MAX_FIX
     return act
 
 
