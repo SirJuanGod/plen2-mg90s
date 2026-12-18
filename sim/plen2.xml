@@ -1,0 +1,198 @@
+<mujoco model="plen2_oled">
+  <compiler angle="radian" meshdir=".."/>
+
+  <option impratio="10" integrator="implicitfast" cone="elliptic"/>
+
+  <statistic extent="0.25" center="0 0 0.1"/>
+
+  <visual>
+    <global offwidth="1280" offheight="960"/>
+    <headlight ambient="0.35 0.35 0.35"/>
+  </visual>
+
+  <asset>
+    <texture type="2d" colorspace="auto" name="grid" builtin="checker" rgb1="0.82 0.86 0.9" rgb2="0.72 0.77 0.83" width="256" height="256"/>
+    <texture type="skybox" colorspace="auto" name="sky" builtin="gradient" rgb1="0.55 0.7 0.88" rgb2="0.93 0.95 0.98" width="256" height="1536"/>
+    <material name="floor" texture="grid" texrepeat="20 20" texuniform="true"/>
+    <mesh name="body" content_type="model/stl" file="stl-mg90s/body.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="oled_head" content_type="model/stl" file="stl-oled/head.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="oled_chin" content_type="model/stl" file="stl-oled/chin.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="chest" content_type="model/stl" file="stl-mg90s/chest.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="servo_spacer" content_type="model/stl" file="stl-mg90s/servo_spacer.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="pack_base" content_type="model/stl" file="stl-mochila/pack_base.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="pack" content_type="model/stl" file="stl-mochila/pack.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="pack_flap" content_type="model/stl" file="stl-mochila/pack_flap.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="strap" content_type="model/stl" file="stl-mochila/strap.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="strap_right" content_type="model/stl" file="stl-mochila/strap.stl" scale="0.001 -0.001 0.001" inertia="convex"/>
+    <mesh name="servo_bracket_shoulder_left" content_type="model/stl" file="stl-mg90s/servo_bracket_shoulder_left.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="arm" content_type="model/stl" file="stl-mg90s/arm.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="elbow_back" content_type="model/stl" file="stl-mg90s/elbow_back.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="elbow_front" content_type="model/stl" file="stl-mg90s/elbow_front.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="hand" content_type="model/stl" file="stl-mg90s/hand.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="servo_bracket_hip_left" content_type="model/stl" file="stl-mg90s/servo_bracket_hip_left.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="servo_box_mirror" content_type="model/stl" file="stl-mg90s/servo_box_mirror.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="knee_left" content_type="model/stl" file="stl-mg90s/knee_left.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="shin" content_type="model/stl" file="stl-mg90s/shin.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="servo_box" content_type="model/stl" file="stl-mg90s/servo_box.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="ankle_left_front" content_type="model/stl" file="stl-mg90s/ankle_left_front.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="ankle_left_back" content_type="model/stl" file="stl-mg90s/ankle_left_back.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="foot_left" content_type="model/stl" file="stl-mg90s/foot_left.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="servo_bracket_shoulder_right" content_type="model/stl" file="stl-mg90s/servo_bracket_shoulder_right.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="servo_bracket_hip_right" content_type="model/stl" file="stl-mg90s/servo_bracket_hip_right.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="knee_right" content_type="model/stl" file="stl-mg90s/knee_right.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="ankle_right_front" content_type="model/stl" file="stl-mg90s/ankle_right_front.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="ankle_right_back" content_type="model/stl" file="stl-mg90s/ankle_right_back.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+    <mesh name="foot_right" content_type="model/stl" file="stl-mg90s/foot_right.stl" scale="0.001 0.001 0.001" inertia="convex"/>
+  </asset>
+
+  <worldbody>
+    <geom name="floor" size="0 0 0.05" type="plane" friction="0.8" material="floor"/>
+    <light pos="0.3 -0.3 1" dir="-0.276172 0.276172 -0.920575"/>
+    <body name="torso" pos="0 0 0.181">
+      <joint name="root" type="free"/>
+      <geom name="torso/body" pos="-0.02727 0.04286 0.01823" quat="-0.5 -0.5 -0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.0124656" mesh="body"/>
+      <geom name="torso/servo0" size="0.0114 0.0061 0.0115" pos="0 0.01836 -0.01437" quat="0.5 -0.5 0.5 0.5" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+      <geom name="torso/servo1" size="0.0114 0.0061 0.0115" pos="0 -0.01834 -0.01437" quat="-0.5 -0.5 -0.5 0.5" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+      <geom name="torso/servo2" size="0.0114 0.0061 0.0115" pos="0 0.01991 -0.04227" quat="0 -0.707107 0.707107 0" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+      <geom name="torso/servo3" size="0.0114 0.0061 0.0115" pos="0 -0.01991 -0.04227" quat="0 0.707107 0.707107 0" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+      <geom name="torso/head" pos="0.0223 -0.0198 -0.0589" quat="0.707107 0 0 0.707107" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00908344" mesh="oled_head"/>
+      <geom name="torso/chin" pos="0 -0.0195 0.0182" quat="0.5 -0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.95 0.55 0.15 1" mass="0.00681409" mesh="oled_chin"/>
+      <geom name="torso/chest" pos="0.03565 -0.03724 -0.06403" quat="0.707107 0 0 0.707107" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.0156421" mesh="chest"/>
+      <geom name="torso/servo_spacer" pos="0.009 -0.0228 -0.04525" quat="-0.5 -0.5 -0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00619834" mesh="servo_spacer"/>
+      <geom name="torso/pack_base" type="mesh" contype="0" friction="0.8" rgba="0.2 0.4 0.7 1" mass="0.0206823" mesh="pack_base"/>
+      <geom name="torso/pack" type="mesh" contype="0" friction="0.8" rgba="0.2 0.4 0.7 1" mass="0.0499702" mesh="pack"/>
+      <geom name="torso/pack_flap" pos="2.35922e-16 0 -8.32667e-17" quat="1 0 0 0" type="mesh" contype="0" friction="0.8" rgba="0.95 0.55 0.15 1" mass="0.00877732" mesh="pack_flap"/>
+      <geom name="torso/strap" quat="1 0 0 0" type="mesh" contype="0" friction="0.8" rgba="0.95 0.55 0.15 1" mass="0.00160391" mesh="strap"/>
+      <geom name="battery" size="0.01075 0.021 0.04" pos="-0.03485 0 -0.0245" type="box" contype="0" conaffinity="0" rgba="0.1 0.5 0.25 1" mass="0.109"/>
+      <geom name="shield" size="0.0008 0.039 0.04145" pos="-0.0464 0 -0.02425" type="box" contype="0" conaffinity="0" rgba="0.1 0.5 0.25 1" mass="0.035"/>
+      <geom name="pi" size="0.009 0.028 0.044" pos="-0.0702 0 -0.0045" type="box" contype="0" conaffinity="0" rgba="0.1 0.5 0.25 1" mass="0.07"/>
+      <geom name="torso/strap_right" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.95 0.55 0.15 1" mass="0.002" mesh="strap_right"/>
+      <geom name="oled" size="0.0006 0.01365 0.0139" pos="0.0108 0 0.0177" quat="0.993572 0 -0.113203 0" type="box" contype="0" conaffinity="0" rgba="0.05 0.2 0.5 1" mass="0.005"/>
+      <geom name="screen" size="0.0001 0.01085 0.00545" pos="0.0122 0 0.0202" quat="0.993572 0 -0.113203 0" type="box" contype="0" conaffinity="0" rgba="0 0 0.02 1" mass="0"/>
+      <geom name="eye_l" size="0.0001 0.0025 0.00325" pos="0.0123 0.005 0.0202" quat="0.993572 0 -0.113203 0" type="box" contype="0" conaffinity="0" rgba="0.2 0.9 1 1" mass="0"/>
+      <geom name="eye_r" size="0.0001 0.0025 0.00325" pos="0.0123 -0.005 0.0202" quat="0.993572 0 -0.113203 0" type="box" contype="0" conaffinity="0" rgba="0.2 0.9 1 1" mass="0"/>
+      <site name="imu" pos="-0.0592 -0.019 -0.0008" quat="0.5 -0.5 -0.5 0.5"/>
+      <camera name="front" quat="0.634038 0.567101 0.350487 0.391857" pos="0.36 -0.18 0.02" mode="trackcom"/>
+      <body name="left_shoulder_pitch" pos="0 0.0371 -0.00897">
+        <joint name="left_shoulder_pitch" armature="0.0001" damping="0.0168621" axis="0 -1 0"/>
+        <geom name="left_shoulder_pitch/servo_bracket_shoulder_left" pos="-0.00225 0.0049 0" quat="0 1 0 0" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00269153" mesh="servo_bracket_shoulder_left"/>
+        <body name="left_shoulder_roll" pos="0 0.0145 -0.0055" quat="0.994987 0.100001 0 0">
+          <joint name="left_shoulder_roll" armature="0.0001" damping="0.0168621" axis="-1 0 0"/>
+          <geom name="left_shoulder_roll/arm" pos="-0.01385 0.0088 -0.0429" quat="0 0.707107 0 0.707107" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00448871" mesh="arm"/>
+          <geom name="left_shoulder_roll/servo0" size="0.0114 0.0061 0.0115" pos="0.00315 0 -0.0054" quat="0 -0.707107 0 0.707107" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <geom name="left_shoulder_roll/servo1" size="0.0114 0.0061 0.0115" pos="0.00315 0 -0.0313" quat="0.707107 0 -0.707107 0" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <body name="left_elbow_roll" pos="0 0 -0.0367" quat="0.994987 -0.100001 0 0">
+            <joint name="left_elbow_roll" armature="0.0001" damping="0.0168621" axis="1 0 0"/>
+            <geom name="left_elbow_roll/elbow_back" pos="-0.01895 -0.00741 -0.01981" quat="0.5 0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00153386" mesh="elbow_back"/>
+            <geom name="left_elbow_roll/elbow_front" pos="-0.0004 -0.007 -0.01981" quat="0.5 0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00170485" mesh="elbow_front"/>
+            <geom name="left_elbow_roll/hand" pos="0.00205 0.00025 -0.03011" quat="0 0 0.707107 0.707107" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00851139" mesh="hand"/>
+          </body>
+        </body>
+      </body>
+      <body name="left_thigh_yaw" pos="0 0.0253 -0.06087">
+        <joint name="left_thigh_yaw" armature="0.0001" damping="0.0168621"/>
+        <geom name="left_thigh_yaw/servo_bracket_hip_left" pos="-0.00225 0 -0.0049" quat="0.707107 0.707107 0 0" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00275535" mesh="servo_bracket_hip_left"/>
+        <body name="left_thigh_roll" pos="0 -0.005 -0.0155">
+          <joint name="left_thigh_roll" armature="0.0001" damping="0.0168621" axis="-1 0 0"/>
+          <geom name="left_thigh_roll/servo_box_mirror" pos="-0.01475 -0.0085 -0.0205" quat="0.5 0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00583289" mesh="servo_box_mirror"/>
+          <geom name="left_thigh_roll/servo0" size="0.0114 0.0061 0.0115" pos="0.00405 0.0067 -0.013" quat="0 0 0.707107 0.707107" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <geom name="left_thigh_roll/servo1" size="0.0114 0.0061 0.0115" pos="0.00275 0.0054 0" quat="0.5 -0.5 -0.5 0.5" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <body name="left_thigh_pitch" pos="0.00945 -0.0085 -0.013">
+            <joint name="left_thigh_pitch" armature="0.0001" damping="0.0168621" axis="0 -1 0"/>
+            <geom name="left_thigh_pitch/knee_left" pos="0 0.0322 0" quat="0.707107 0 0.707107 0" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00502556" mesh="knee_left"/>
+            <geom name="left_thigh_pitch/servo0" size="0.0114 0.0061 0.0115" pos="0.0049 0.0145 -0.0287" quat="0.707107 -0.707107 0 0" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+            <body name="left_knee_pitch" pos="-0.0005 -0.0009 -0.0287">
+              <joint name="left_knee_pitch" armature="0.0001" damping="0.0168621" axis="0 -1 0"/>
+              <geom name="left_knee_pitch/shin" pos="0.00915 0.00175 -0.0144" quat="0.5 0.5 -0.5 0.5" type="mesh" contype="2" conaffinity="5" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00648251" mesh="shin"/>
+              <body name="left_foot_pitch" pos="0 0 -0.0288">
+                <joint name="left_foot_pitch" armature="0.0001" damping="0.0168621" axis="0 1 0"/>
+                <geom name="left_foot_pitch/servo_box" pos="-0.0242 0.0327 -0.0205" quat="0.707107 0.707107 0 0" type="mesh" contype="2" conaffinity="5" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.0058327" mesh="servo_box"/>
+                <geom name="left_foot_pitch/servo0" size="0.0114 0.0061 0.0115" pos="-0.0067 0.0139 -0.013" quat="0.5 -0.5 -0.5 0.5" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+                <geom name="left_foot_pitch/servo1" size="0.0114 0.0061 0.0115" pos="-0.0054 0.0152 0" quat="0 0 0.707107 0.707107" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+                <body name="left_foot_roll" pos="0.0085 0.0085 -0.013">
+                  <joint name="left_foot_roll" armature="0.0001" damping="0.0168621" axis="1 0 0"/>
+                  <geom name="left_foot_roll/ankle_left_front" pos="0.00085 -0.003 -0.0178" quat="0.707107 0 0 0.707107" type="mesh" contype="2" conaffinity="5" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00113108" mesh="ankle_left_front"/>
+                  <geom name="left_foot_roll/ankle_left_back" pos="0.00595 -0.003 -0.0114" quat="0 0.707107 0.707107 0" type="mesh" contype="2" conaffinity="5" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00137466" mesh="ankle_left_back"/>
+                  <geom name="left_foot_roll/foot_left" pos="-0.01163 -0.0274 -0.0153" quat="0.707107 0 0 0.707107" type="mesh" contype="2" conaffinity="5" condim="4" friction="0.8" rgba="0.95 0.55 0.15 1" mass="0.0134925" mesh="foot_left"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_shoulder_pitch" pos="0 -0.0371 -0.00897">
+        <joint name="right_shoulder_pitch" armature="0.0001" damping="0.0168621" axis="0 1 0"/>
+        <geom name="right_shoulder_pitch/servo_bracket_shoulder_right" pos="-0.00225 -0.0049 0.023" quat="1 0 0 0" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00269152" mesh="servo_bracket_shoulder_right"/>
+        <body name="right_shoulder_roll" pos="0 -0.0145 -0.0055" quat="0.994987 -0.100001 0 0">
+          <joint name="right_shoulder_roll" armature="0.0001" damping="0.0168621" axis="-1 0 0"/>
+          <geom name="right_shoulder_roll/arm" pos="-0.01385 0.0088 -0.0429" quat="0 0.707107 0 0.707107" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00448871" mesh="arm"/>
+          <geom name="right_shoulder_roll/servo0" size="0.0114 0.0061 0.0115" pos="0.00315 0 -0.0054" quat="0 -0.707107 0 0.707107" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <geom name="right_shoulder_roll/servo1" size="0.0114 0.0061 0.0115" pos="0.00315 0 -0.0313" quat="0.707107 0 -0.707107 0" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <body name="right_elbow_roll" pos="0 0 -0.0367" quat="0.994987 0.100001 0 0">
+            <joint name="right_elbow_roll" armature="0.0001" damping="0.0168621" axis="1 0 0"/>
+            <geom name="right_elbow_roll/elbow_back" pos="-0.01895 -0.00741 -0.01981" quat="0.5 0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00153386" mesh="elbow_back"/>
+            <geom name="right_elbow_roll/elbow_front" pos="-0.0004 -0.007 -0.01981" quat="0.5 0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00170485" mesh="elbow_front"/>
+            <geom name="right_elbow_roll/hand" pos="-0.00245 -0.00025 -0.03011" quat="0.707107 0.707107 0 0" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00851139" mesh="hand"/>
+          </body>
+        </body>
+      </body>
+      <body name="right_thigh_yaw" pos="0 -0.0253 -0.06087">
+        <joint name="right_thigh_yaw" armature="0.0001" damping="0.0168621"/>
+        <geom name="right_thigh_yaw/servo_bracket_hip_right" pos="-0.00225 -0.023 -0.0049" quat="0.707107 0.707107 0 0" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00275535" mesh="servo_bracket_hip_right"/>
+        <body name="right_thigh_roll" pos="0 0.005 -0.0155">
+          <joint name="right_thigh_roll" armature="0.0001" damping="0.0168621" axis="-1 0 0"/>
+          <geom name="right_thigh_roll/servo_box" pos="-0.01475 -0.0242 -0.0205" quat="0.5 0.5 0.5 0.5" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.0058327" mesh="servo_box"/>
+          <geom name="right_thigh_roll/servo0" size="0.0114 0.0061 0.0115" pos="0.00405 -0.0067 -0.013" quat="0 0 -0.707107 0.707107" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <geom name="right_thigh_roll/servo1" size="0.0114 0.0061 0.0115" pos="0.00275 -0.0054 0" quat="-0.5 -0.5 0.5 0.5" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+          <body name="right_thigh_pitch" pos="0.00945 0.0085 -0.013">
+            <joint name="right_thigh_pitch" armature="0.0001" damping="0.0168621" axis="0 1 0"/>
+            <geom name="right_thigh_pitch/knee_right" pos="0.04 -0.0322 0" quat="0 -0.707107 0 0.707107" type="mesh" contype="0" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00502558" mesh="knee_right"/>
+            <geom name="right_thigh_pitch/servo0" size="0.0114 0.0061 0.0115" pos="0.0049 -0.0145 -0.0287" quat="0.707107 0.707107 0 0" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+            <body name="right_knee_pitch" pos="-0.0005 0.0009 -0.0287">
+              <joint name="right_knee_pitch" armature="0.0001" damping="0.0168621" axis="0 1 0"/>
+              <geom name="right_knee_pitch/shin" pos="0.00915 -0.00175 -0.0144" quat="0.5 -0.5 0.5 0.5" type="mesh" contype="4" conaffinity="3" friction="0.8" rgba="0.15 0.16 0.18 1" mass="0.00648251" mesh="shin"/>
+              <body name="right_foot_pitch" pos="0 0 -0.0288">
+                <joint name="right_foot_pitch" armature="0.0001" damping="0.0168621" axis="0 -1 0"/>
+                <geom name="right_foot_pitch/servo_box_mirror" pos="0.0085 -0.0327 -0.0205" quat="0 0 0.707107 0.707107" type="mesh" contype="4" conaffinity="3" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00583289" mesh="servo_box_mirror"/>
+                <geom name="right_foot_pitch/servo0" size="0.0114 0.0061 0.0115" pos="-0.0067 -0.0139 -0.013" quat="-0.5 -0.5 0.5 0.5" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+                <geom name="right_foot_pitch/servo1" size="0.0114 0.0061 0.0115" pos="-0.0054 -0.0152 0" quat="0 0 -0.707107 0.707107" type="box" contype="0" conaffinity="0" rgba="0.35 0.15 0.5 1" mass="0.0134"/>
+                <body name="right_foot_roll" pos="0.0085 -0.0085 -0.013">
+                  <joint name="right_foot_roll" armature="0.0001" damping="0.0168621" axis="1 0 0"/>
+                  <geom name="right_foot_roll/ankle_right_front" pos="-0.03425 0.003 -0.0178" quat="0.707107 0 0 -0.707107" type="mesh" contype="4" conaffinity="3" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00113102" mesh="ankle_right_front"/>
+                  <geom name="right_foot_roll/ankle_right_back" pos="-0.03465 0.003 -0.0114" quat="0 -0.707107 0.707107 0" type="mesh" contype="4" conaffinity="3" friction="0.8" rgba="0.93 0.94 0.96 1" mass="0.00137468" mesh="ankle_right_back"/>
+                  <geom name="right_foot_roll/foot_right" pos="-0.01163 0.0131 -0.0153" quat="0.707107 0 0 0.707107" type="mesh" contype="4" conaffinity="3" condim="4" friction="0.8" rgba="0.95 0.55 0.15 1" mass="0.0134925" mesh="foot_right"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <general name="left_shoulder_pitch" joint="left_shoulder_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_shoulder_roll" joint="left_shoulder_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_elbow_roll" joint="left_elbow_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_thigh_yaw" joint="left_thigh_yaw" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_thigh_roll" joint="left_thigh_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_thigh_pitch" joint="left_thigh_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_knee_pitch" joint="left_knee_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_foot_pitch" joint="left_foot_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="left_foot_roll" joint="left_foot_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_shoulder_pitch" joint="right_shoulder_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_shoulder_roll" joint="right_shoulder_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_elbow_roll" joint="right_elbow_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_thigh_yaw" joint="right_thigh_yaw" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_thigh_roll" joint="right_thigh_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_thigh_pitch" joint="right_thigh_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_knee_pitch" joint="right_knee_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_foot_pitch" joint="right_foot_pitch" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+    <general name="right_foot_roll" joint="right_foot_roll" forcelimited="true" forcerange="-0.17658 0.17658" input="pos" biastype="affine" gainprm="3" biasprm="0 -3"/>
+  </actuator>
+
+  <sensor>
+    <gyro site="imu" name="gyro"/>
+    <accelerometer site="imu" name="accel"/>
+  </sensor>
+</mujoco>

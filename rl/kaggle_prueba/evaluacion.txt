@@ -1,0 +1,14 @@
+
+coreografias de entrenamiento (46), 32 robots realistas
+  postura fija    48.4% de pie   (robot ideal  78%)   postura 0.58  correccion_grados 0.00  tirones 0.00
+  PD optimizado   57.1% de pie   (robot ideal  83%)   postura 0.71  correccion_grados 0.69  tirones 0.00
+  red             68.5% de pie   (robot ideal  87%)   postura 0.81  correccion_grados 0.96  tirones 0.00
+  PD optimizado contra postura fija: gana 140, pierde 13, p = 4.6e-28
+  red contra PD optimizado: gana 203, pierde 35, p = 5.8e-30
+
+coreografias que nunca vio (10), 32 robots realistas
+  postura fija    38.4% de pie   (robot ideal  70%)   postura 0.55  correccion_grados 0.00  tirones 0.00
+  PD optimizado   42.8% de pie   (robot ideal  70%)   postura 0.68  correccion_grados 0.78  tirones 0.01
+  red             55.6% de pie   (robot ideal  70%)   postura 0.77  correccion_grados 1.04  tirones 0.00
+  PD optimizado contra postura fija: gana 25, pierde 11, p = 2.9e-02
+  red contra PD optimizado: gana 46, pierde 5, p = 2.3e-09

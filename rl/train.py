@@ -1,0 +1,198 @@
+"""Entrena con PPO (rsl_rl) la red que corrige las coreografias. Con GPU NVIDIA la fisica va en MuJoCo Warp.
+
+    python rl/train.py --hours 1              guarda la mejor en pi/policy.npz
+    python rl/train.py --hours 1 --resume     sigue desde rl/runs/<name>/last.pt
+    torchrun --standalone --nproc_per_node=2 rl/train.py --hours 1      dos GPU, con --envs robots en cada una
+"""
+import argparse
+import csv
+import os
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from rsl_rl.env import VecEnv
+from rsl_rl.runners import OnPolicyRunner
+from tensordict import TensorDict
+from torch import nn
+
+from env import ROOT, WEIGHTS, Env, pi
+from evaluate import TRAIN, run
+
+RUNS = Path(__file__).parent / "runs"
+RANK = int(os.environ.get("LOCAL_RANK", 0))                    # torchrun: un proceso por GPU
+DEVICE = f"cuda:{RANK}" if torch.cuda.is_available() else "cpu"
+
+
+def mirror_tables(joints):
+    """Permutacion y signo que convierten una observacion en la del robot visto en un espejo."""
+    def block(names):
+        other = [names.index(j.replace("left", "@").replace("right", "left").replace("@", "right")) for j in names]
+        return np.array(other), -np.ones(len(names))           # en PLEN2 el lado contrario lleva el signo cambiado
+
+    def join(parts):
+        perm, sign, at = [], [], 0
+        for p, s in parts:
+            perm.append(np.asarray(p) + at)
+            sign.append(np.asarray(s, float))
+            at += len(p)
+        return np.concatenate(perm), np.concatenate(sign)
+
+    vector, spin = ([0, 1, 2], [1, -1, 1]), ([0, 1, 2], [-1, 1, -1])
+    fix, body = block(pi.CORRECTED), block(joints)
+    plain = (body[0], np.ones(len(joints)))                    # magnitudes sin signo: velocidad, par...
+    actor = join([vector, spin] * pi.HISTORY + [fix] * pi.HISTORY + [body] * len(pi.PREVIEW) + [vector])
+    extra = join([vector, vector, spin, ([0, 1], [1, -1]), ([1, 0], [1, 1]), body, ([0, 1], [1, 1]), plain, plain,
+                  ([0], [1]), vector, ([0], [1]), body, ([0], [1])])
+    return actor, extra, fix
+
+
+class PlenEnv(VecEnv):
+    """Env (numpy, igual que la Raspberry) como lo espera rsl_rl: tensores en DEVICE y reinicio automatico."""
+
+    def __init__(self, n, seed):
+        self.env = e = Env(n, TRAIN, seed=seed)
+        self.num_envs, self.num_actions, self.device, self.cfg = n, len(pi.CORRECTED), DEVICE, {}
+        self.max_episode_length = int(e.length.max())
+        self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=DEVICE)
+        self.tables = [(torch.as_tensor(p, device=DEVICE), torch.as_tensor(s, dtype=torch.float32, device=DEVICE))
+                       for p, s in mirror_tables(e.joints)]
+        self.totals = dict(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
+        e.step(np.zeros((n, self.num_actions)))                # rellena las medidas que usa el critico
+
+    def tensor(self, x):
+        return torch.as_tensor(x, dtype=torch.float32, device=DEVICE)
+
+    def get_observations(self):
+        e = self.env
+        return TensorDict({"policy": self.tensor(e.observe()), "privileged": self.tensor(e.privileged()).clamp(-10, 10)},
+                          batch_size=[self.num_envs], device=DEVICE)
+
+    def step(self, actions):
+        e = self.env
+        reward, fell, over = e.step(actions.cpu().numpy())
+        ended = fell | over                                    # acabar la coreografia no es fracasar: rsl_rl lo estima
+        np.add.at(e.fail, e.k[ended], 0.02 * (fell[ended] - e.fail[e.k[ended]]))
+        e.reset(np.flatnonzero(ended))
+        self.episode_length_buf += 1
+        self.episode_length_buf[torch.as_tensor(ended, device=DEVICE)] = 0
+        t = self.totals
+        t["reward"], t["falls"], t["steps"] = t["reward"] + reward.mean() / 5, t["falls"] + fell.sum(), t["steps"] + 1
+        for key, value in e.terms.items():
+            t[key] += WEIGHTS[key] * float(np.nanmean(value))
+        return self.get_observations(), self.tensor(reward / 5), torch.as_tensor(ended, device=DEVICE), {"time_outs": self.tensor(over)}
+
+
+def mirror(env, obs=None, actions=None):
+    """Cada muestra se usa tambien vista en el espejo (rsl_rl la anade a cada minilote)."""
+    (pa, sa), (pc, sc), (pf, sf) = env.tables
+    if obs is not None:
+        flipped = TensorDict({"policy": obs["policy"][:, pa] * sa, "privileged": obs["privileged"][:, pc] * sc},
+                             batch_size=obs.batch_size, device=obs.device)
+        obs = torch.cat([obs, flipped])
+    if actions is not None:
+        actions = torch.cat([actions, actions[:, pf] * sf])
+    return obs, actions
+
+
+CONFIG = dict(
+    num_steps_per_env=24, save_interval=10 ** 9, obs_groups={"actor": ["policy"], "critic": ["policy", "privileged"]},
+    algorithm=dict(class_name="PPO", num_learning_epochs=4, num_mini_batches=4, clip_param=0.2, gamma=0.985, lam=0.95,
+                   value_loss_coef=1.0, entropy_coef=0.002, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
+                   desired_kl=0.012, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
+    actor=dict(class_name="MLPModel", hidden_dims=[256, 128], activation="elu", obs_normalization=True,
+               distribution_cfg=dict(class_name="GaussianDistribution", init_std=0.3, std_range=(0.05, 0.6))),
+    critic=dict(class_name="MLPModel", hidden_dims=[256, 256], activation="elu", obs_normalization=True))
+
+
+def export(runner, path):
+    """La media de la accion en el formato de pi/policy.py (lo que corre en la Raspberry)."""
+    actor = runner.alg.get_policy()
+    norm = actor.obs_normalizer
+    linear = [layer for layer in actor.mlp if isinstance(layer, nn.Linear)]
+    np.savez(path, mean=norm.mean.cpu().numpy(), std=(norm.std + norm.eps).cpu().numpy(),
+             **{f"w{i}": l.weight.detach().cpu().numpy() for i, l in enumerate(linear)},
+             **{f"b{i}": l.bias.detach().cpu().numpy() for i, l in enumerate(linear)})
+
+
+class TimeUp(Exception):
+    pass
+
+
+def make(envs, seed):
+    """Entorno y entrenador de este proceso. Cada GPU simula robots distintos; rsl_rl promedia los gradientes."""
+    if DEVICE != "cpu":
+        import warp as wp
+        wp.set_device(DEVICE)
+    torch.manual_seed(seed + 1000 * RANK)
+    env = PlenEnv(envs, seed + 1000 * RANK)
+    runner = OnPolicyRunner(env, CONFIG, log_dir=None, device=DEVICE)
+    norm = runner.alg.get_policy().obs_normalizer
+    norm.forward = lambda x, f=norm.forward: f(x).clamp(-5, 5)     # igual que pi.Network en la Raspberry
+    return env, runner
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--hours", type=float, default=1.0)
+    ap.add_argument("--envs", type=int, default=512 if DEVICE == "cpu" else 4096, help="robots por GPU")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--name", default="base")
+    ap.add_argument("--resume", action="store_true")
+    args = ap.parse_args()
+    out = RUNS / args.name
+    out.mkdir(parents=True, exist_ok=True)
+    env, runner = make(args.envs, args.seed)
+    if args.resume:
+        runner.load(str(out / "last.pt"))
+    log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
+    log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
+    start, state = time.time(), dict(best=-1.0, valid=0.0)
+
+    def every(runner, it, losses, stats):
+        if RANK == 0:
+            report(it)
+        stop = torch.tensor(time.time() - start > args.hours * 3600, dtype=torch.int, device=DEVICE)
+        if runner.is_distributed:                              # si uno para solo, el otro se queda esperandolo
+            torch.distributed.broadcast(stop, src=0)
+        if stop:
+            raise TimeUp
+
+    def report(it):
+        if it % 100 == 99:
+            export(runner, out / "last.npz")
+            runner.save(str(out / "last.pt"))
+            state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 6, seed=777)[0].mean())  # la tarea elige, no la recompensa
+            if state["valid"] > state["best"]:
+                state["best"] = state["valid"]
+                export(runner, out / "best.npz")
+        t = env.totals
+        if it % 20 == 0 or it % 100 == 99:
+            steps = max(t["steps"], 1)
+            falls = t["falls"] / (env.num_envs * steps * pi.DT / 60)
+            std = float(runner.alg.get_policy().distribution.std_param.detach().mean())
+            minutes = (time.time() - start) / 60
+            log.writerow([it, f"{minutes:.1f}", f"{t['reward'] / steps:.3f}", f"{falls:.1f}", f"{state['valid']:.3f}", f"{std:.3f}",
+                          f"{runner.alg.learning_rate:.1e}", *[f"{t[k] / steps:.3f}" for k in WEIGHTS]])
+            print(f"it {it:5} {minutes:6.1f} min  recompensa {t['reward'] / steps:6.3f}  caidas/min {falls:5.1f}  "
+                  f"de pie {state['valid']:.1%} (mejor {max(state['best'], 0):.1%})  std {std:.2f}", flush=True)
+        if it % 20 == 0 or it % 100 == 99:
+            t.update(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
+
+    runner.iteration_callbacks.append(every)
+    try:
+        runner.learn(10 ** 9)
+    except TimeUp:
+        pass
+    if RANK:
+        return
+    export(runner, out / "last.npz")
+    runner.save(str(out / "last.pt"))
+    if not (out / "best.npz").exists():                        # corrida mas corta que una validacion
+        export(runner, out / "best.npz")
+    (ROOT / "pi" / "policy.npz").write_bytes((out / "best.npz").read_bytes())
+
+
+if __name__ == "__main__":
+    main()
