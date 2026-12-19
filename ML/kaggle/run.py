@@ -22,7 +22,7 @@ if BENCH:
     shutil.rmtree(work)
     sys.exit()
 run("ML/evaluate.py", "--check")
-run(*on(2, "ML/train.py", "--hours", str(HOURS)))
+run(*on(2, "ML/train.py", "--hours", str(HOURS), *["--resume"] * (work / "ML/runs/base/last.pt").exists()))
 with open("/kaggle/working/evaluacion.txt", "w") as out:
     subprocess.run([sys.executable, "-u", "ML/evaluate.py"], cwd=work, check=True, stdout=out)
 print(open("/kaggle/working/evaluacion.txt").read())
