@@ -14,8 +14,6 @@ STOPS = {"thigh_roll": (-21, 90), "thigh_pitch": (-52, 90), "knee_pitch": (-110,
 SMOOTH = 0.5
 PREVIEW = (0, 5, 12)
 HISTORY = 6
-IMU_SIZE = 6
-OBS_SIZE = HISTORY * (IMU_SIZE + len(CORRECTED)) + len(PREVIEW) * 18 + 3
 
 
 class Tilt:
@@ -35,12 +33,15 @@ class Tilt:
         return self.up
 
 
+IMU_SIZES = {"vector": 6, "angles": 5, "imu": 8}
+
+
 class Observer:
 
     def __init__(self, n, mode="vector"):
-        assert mode in ("vector", "angles"), mode
+        assert mode in IMU_SIZES, mode
         self.mode = mode
-        self.imu = np.zeros((n, HISTORY, IMU_SIZE if mode == "vector" else 5))
+        self.imu = np.zeros((n, HISTORY, IMU_SIZES[mode]))
         self.action = np.zeros((n, HISTORY, len(CORRECTED)))
 
     def tilt(self, up):
@@ -49,16 +50,20 @@ class Observer:
         s = up @ SENSOR_TO_ROBOT                                   # ejes del MPU6050: Y abajo, Z atras
         return np.stack([np.arctan2(s[..., 2], -s[..., 1]), np.arctan2(s[..., 0], -s[..., 1])], -1)
 
-    def spin(self, gyro):
-        return gyro if self.mode == "vector" else gyro @ SENSOR_TO_ROBOT
+    def sample(self, up, gyro, accel):
+        spin = gyro if self.mode == "vector" else gyro @ SENSOR_TO_ROBOT
+        parts = [self.tilt(up), np.clip(spin * 0.25, -3, 3)]
+        if self.mode == "imu":
+            parts.append(np.clip(accel @ SENSOR_TO_ROBOT / G, -4, 4))
+        return np.concatenate(parts, -1)
 
     def reset(self, ids, up):
-        self.imu[ids] = np.concatenate([self.tilt(up), np.zeros_like(up)], -1)[:, None]
+        self.imu[ids] = self.sample(up, np.zeros_like(up), up * G)[:, None]
         self.action[ids] = 0
 
-    def see(self, up, gyro):
+    def see(self, up, gyro, accel):
         self.imu = np.roll(self.imu, -1, axis=1)
-        self.imu[:, -1] = np.concatenate([self.tilt(up), np.clip(self.spin(gyro) * 0.25, -3, 3)], -1)
+        self.imu[:, -1] = self.sample(up, gyro, accel)
 
     def act(self, raw):
         new = SMOOTH * self.action[:, -1] + (1 - SMOOTH) * np.clip(raw, -1, 1)

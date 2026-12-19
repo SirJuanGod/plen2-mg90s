@@ -200,6 +200,7 @@ class Env:
         self.prev = np.zeros((n, 2, len(self.fix)))
         self.last_sole = np.zeros((n, 2, 3))
         self.reset(np.arange(n))
+        self._score(np.zeros((n, len(self.fix))))             # define terms, load, off y height para critic()
 
     def _reference(self):
         m, d = self.model, mujoco.MjData(self.model)
@@ -287,21 +288,61 @@ class Env:
         ahead = self.track[self.k[:, None], self.t[:, None] + np.array(pi.PREVIEW)]
         return self.eyes.observe(ahead, self.up_ref[self.k, self.t])
 
-    def privileged(self):
-        R, r = self.R, self.robot
-        error = self.qpos[:, self.qadr] - self.track[self.k, self.t]
-        return np.concatenate([
-            R[:, 2], np.einsum("nij,ni->nj", R, self.qvel[:, :3]) * 3, self.qvel[:, 3:6] * .3, self.off * 30, self.load,
-            error * 5, (self.height - self.height_ref[self.k, self.t])[:, None] * 50, (self.length[self.k] - self.t)[:, None] / 300,
-            r["speed"] / 6 - 1, r["torque"] - 1, r["mass"] * 5 - 5, r["com"] * 100, r["mu"], r["zero"] * 20,
-            (self.volt[:, None] - 1) * 5], -1)
+    def critic_blocks(self):
+        """Estado completo de MuJoCo para el critico: (valores, como se refleja en el espejo)."""
+        R, r, n = self.R, self.robot, self.n
+        body = lambda v: np.einsum("nij,n...i->n...j", R, v)  # de mundo a ejes del torso
+        q, ref = self.qpos[:, self.qadr], (self.k, self.t)
+        sole = self.site[:, self.sole] - self.xpos[:, self.torso, None]
+        return [
+            (R[:, 2], "vec"), (self.tilt.up, "vec"), (self.up_ref[ref], "vec"),
+            (body(self.qvel[:, :3]) * 3, "vec"), (self.qvel[:, 3:6] * .3, "spin"),
+            (body(self.com[:, self.torso] - self.xpos[:, self.torso]) * 20, "vec"), (self.off * 30, "plane"),
+            (self.height[:, None] * 10, "one"), ((self.height - self.height_ref[ref])[:, None] * 50, "one"),
+            (body(sole) * 5, "feet_vec"), (np.einsum("nij,nfi->nfj", R, self.sitemat[:, self.sole].reshape(n, 2, 3, 3)[..., 2]), "feet_vec"),
+            (self.load, "feet"), (self.load_ref[ref], "feet"),
+            (q, "joints"), (self.qvel[:, self.vadr] * .1, "joints"), ((q - self.track[ref]) * 5, "joints"),
+            ((self.sent[:, 0] - q) * 5, "joints"), (self.force / self.limit[:, :, 1], "joints"),
+            ((self.length[self.k] - self.t)[:, None] / 300, "one"), (np.stack(list(self.terms.values()), -1), "one"),
+            (r["speed"] / 6 - 1, "joints+"), (r["torque"] - 1, "joints+"), (r["lash"] * 30, "joints+"),
+            (r["delay"] * STEP * 20, "joints+"), (r["stiff"] / 3 - 1, "joints+"), (r["arm"] - 1, "joints+"),
+            (r["zero"] * 20, "joints"), ((r["links"] - 1) * 10, "bodies+"),
+            (r["mass"] * 5 - 5, "one"), (r["com"] * 100, "vec"), (r["mu"], "one"), (r["floor"] * 50, "one"),
+            ((r["mount"] - np.eye(3)).reshape(n, 9) * 20, "sensor_mat"), (r["gyro_bias"] * 10, "sensor_spin"),
+            (r["accel_bias"] * 3, "sensor_vec"), (r["ohm"] * 5, "one"), (r["amp"] / 5, "one"), (r["base"], "one"),
+            ((self.volt[:, None] - 1) * 5, "one")]
+
+    def critic(self):
+        return np.concatenate([v.reshape(self.n, -1) for v, _ in self.critic_blocks()], -1)
+
+    def critic_mirror(self):
+        """Permutacion y signo que reflejan critic() respecto al plano sagital (izquierda <-> derecha)."""
+        def swap(names):
+            return np.array([names.index(x.replace("left", "@").replace("right", "left").replace("@", "right")) for x in names])
+        joints, bodies = swap(self.joints), swap([self.model.body(i).name for i in range(self.model.nbody)])
+        p = np.array([-1, 1, 1.])                              # MPU6050: X = izquierda
+        kinds = dict(one=([0], [1]), vec=([0, 1, 2], [1, -1, 1]), spin=([0, 1, 2], [-1, 1, -1]), plane=([0, 1], [1, -1]),
+                     feet=([1, 0], [1, 1]), feet_vec=([3, 4, 5, 0, 1, 2], [1, -1, 1] * 2), joints=(joints, -np.ones(len(joints))),
+                     **{"joints+": (joints, np.ones(len(joints))), "bodies+": (bodies, np.ones(len(bodies)))},
+                     sensor_vec=([0, 1, 2], p), sensor_spin=([0, 1, 2], -p), sensor_mat=(range(9), np.outer(p, p).ravel()))
+        perm, sign, at = [], [], 0
+        for value, kind in self.critic_blocks():
+            width = value.reshape(self.n, -1).shape[1]
+            base, s = kinds[kind]
+            reps = width // len(base)                          # "one" con varias columnas: cada una es escalar
+            assert reps * len(base) == width, kind
+            for k in range(reps):
+                perm.append(np.asarray(base) + at + k * len(base))
+                sign.append(np.asarray(s, float))
+            at += width
+        return np.concatenate(perm), np.concatenate(sign)
 
     def sense(self, gyro, accel):
         r, g, q = self.robot, self.rng, self.realism
         gyro = np.einsum("nij,nj->ni", r["mount"], gyro) + r["gyro_bias"] + g.normal(size=gyro.shape) * q["gyro_noise"]
         accel = np.einsum("nij,nj->ni", r["mount"], accel) + r["accel_bias"] + g.normal(size=accel.shape) * q["accel_noise"]
         gyro, accel = np.clip(gyro, -8.7, 8.7) @ pi.SENSOR_TO_ROBOT.T, np.clip(accel, -39, 39) @ pi.SENSOR_TO_ROBOT.T
-        self.eyes.see(self.tilt.update(gyro, accel), gyro)
+        self.eyes.see(self.tilt.update(gyro, accel), gyro, accel)
 
     def step(self, raw):
         n, r = self.n, self.robot

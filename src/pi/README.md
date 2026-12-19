@@ -126,6 +126,7 @@ La inclinación llega a la red de una de dos formas, según el modo con que se e
 |---|---|---|
 | `vector` | Vertical estimada en ejes del robot (3 valores) | Ejes del robot |
 | `angles` | Inclinación adelante/atrás (giro sobre X del sensor) y lateral (giro sobre Z del sensor), en radianes | Ejes del MPU6050 |
+| `imu` | Igual que `angles`, más la aceleración medida en ejes del MPU6050 (en g) | Ejes del MPU6050 |
 
 La red incluida en `policy.npz` usa el modo `angles` (158 entradas). La comparación entre modos está en [ML/README.md](../../ML/README.md#comparación-de-modos-de-inclinación).
 

@@ -6,6 +6,7 @@
 python ML/train.py --hours 1                 # guarda la mejor red en src/pi/policy.npz
 python ML/train.py --hours 1 --resume        # continúa desde ML/runs/<name>/last.pt
 python ML/train.py --hours 1 --tilt angles   # inclinación en ángulos, en ejes del MPU6050
+python ML/train.py --hours 1 --tilt imu      # ángulos, giroscopio y acelerómetro del MPU6050
 torchrun --standalone --nproc_per_node=2 ML/train.py --hours 1
 python ML/evaluate.py                        # postura fija, controlador PD y red con los mismos robots
 python ML/evaluate.py --tune                 # reajusta las ganancias del PD
@@ -13,7 +14,7 @@ python ML/evaluate.py --check                # compara MuJoCo y MuJoCo Warp
 torchrun --standalone --nproc_per_node=2 ML/bench.py --envs 8192
 python ML/test_regresion.py --guardar        # registra las salidas de referencia
 python ML/test_regresion.py                  # verifica que no cambie ningún resultado
-python ML/test_espejo.py                     # verifica la simetría de espejo en los dos modos de entrada
+python ML/test_espejo.py                     # verifica la simetría de espejo del actor y del crítico
 ```
 
 ## :arrows_counterclockwise: Ciclo de simulación (`env.py`)
@@ -63,7 +64,18 @@ flowchart LR
 
 ## :mortar_board: Entrenamiento (`train.py`)
 
-- **Algoritmo:** PPO de `rsl_rl`, con crítico asimétrico (el crítico recibe el estado completo del simulador) y aumento de datos por simetría izquierda-derecha.
+- **Algoritmo:** PPO de `rsl_rl`, con crítico asimétrico y aumento de datos por simetría izquierda-derecha.
+- **Crítico privilegiado (`Env.critic`):** además de la observación de la red recibe 310 valores del simulador que el robot real no puede medir. Cada bloque declara cómo se refleja en el espejo, y `Env.critic_mirror` arma la tabla de simetría a partir de esas declaraciones.
+
+  | Grupo | Valores |
+  |---|---|
+  | Torso | Vertical real, estimada por el filtro y de referencia; velocidad lineal y angular; centro de masa respecto al torso y al apoyo; altura y su error |
+  | Pies | Posición y orientación de cada suela respecto al torso; carga medida y de referencia |
+  | Articulaciones | Ángulo, velocidad, error de seguimiento, orden pendiente y esfuerzo de los 18 servos |
+  | Recompensa | Los 10 términos del paso y el tiempo restante de la coreografía |
+  | Robot aleatorio | Velocidad, par, holgura, retardo, rigidez, armadura y cero de cada servo; masa de cada pieza; masa y centro de masa del torso; fricción y dureza del suelo; montaje y sesgos del IMU; fuente de alimentación y voltaje |
+- **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.012.
+- **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.002.
 - **Varias GPU:** con `torchrun`, cada GPU simula robots distintos y los gradientes se promedian.
 - **Reparto de coreografías:** la primera GPU practica todas por igual; la segunda dedica más robots a las de menor calidad, con un máximo del 10 % por coreografía.
 - **Selección de la red:** se valida cada 100 iteraciones y se conserva la que termina de pie más veces.

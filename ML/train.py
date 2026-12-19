@@ -24,7 +24,7 @@ RANK, WORLD = int(os.environ.get("LOCAL_RANK", 0)), int(os.environ.get("WORLD_SI
 DEVICE = f"cuda:{RANK}" if torch.cuda.is_available() else "cpu"
 
 
-def mirror_tables(joints, tilt):
+def mirror_tables(env):
     def block(names):
         other = [names.index(j.replace("left", "@").replace("right", "left").replace("@", "right")) for j in names]
         return np.array(other), -np.ones(len(names))
@@ -39,13 +39,12 @@ def mirror_tables(joints, tilt):
 
     vector, spin = ([0, 1, 2], [1, -1, 1]), ([0, 1, 2], [-1, 1, -1])
     # en ejes del MPU6050 (X = izquierda, Y = abajo, Z = atras) el espejo invierte la inclinacion lateral
-    seen, turn = (vector, spin) if tilt == "vector" else (([0, 1], [1, -1]), ([0, 1, 2], [1, -1, -1]))
-    fix, body = block(pi.CORRECTED), block(joints)
-    plain = (body[0], np.ones(len(joints)))
-    actor = join([seen, turn] * pi.HISTORY + [fix] * pi.HISTORY + [body] * len(pi.PREVIEW) + [seen])
-    extra = join([vector, vector, spin, ([0, 1], [1, -1]), ([1, 0], [1, 1]), body, ([0, 1], [1, 1]), plain, plain,
-                  ([0], [1]), vector, ([0], [1]), body, ([0], [1])])
-    return actor, extra, fix
+    seen, imu = (vector, [vector, spin]) if env.eyes.mode == "vector" else (([0, 1], [1, -1]), [([0, 1], [1, -1]), ([0, 1, 2], [1, -1, -1])])
+    if env.eyes.mode == "imu":
+        imu.append(([0, 1, 2], [-1, 1, 1]))
+    fix, body = block(pi.CORRECTED), block(env.joints)
+    actor = join(imu * pi.HISTORY + [fix] * pi.HISTORY + [body] * len(pi.PREVIEW) + [seen])
+    return actor, env.critic_mirror(), fix
 
 
 class PlenEnv(VecEnv):
@@ -56,7 +55,7 @@ class PlenEnv(VecEnv):
         self.max_episode_length = int(e.length.max())
         self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=DEVICE)
         self.tables = [(torch.as_tensor(p, device=DEVICE), torch.as_tensor(s, dtype=torch.float32, device=DEVICE))
-                       for p, s in mirror_tables(e.joints, tilt)]
+                       for p, s in mirror_tables(e)]
         e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1
         self.quality = np.full(len(e.slots), 0.5)
         self.seen = np.zeros((2, len(e.slots)))
@@ -69,7 +68,7 @@ class PlenEnv(VecEnv):
 
     def get_observations(self):
         e = self.env
-        return TensorDict({"policy": self.tensor(e.observe()), "privileged": self.tensor(e.privileged()).clamp(-10, 10)},
+        return TensorDict({"policy": self.tensor(e.observe()), "privileged": self.tensor(e.critic()).clamp(-10, 10)},
                           batch_size=[self.num_envs], device=DEVICE)
 
     def step(self, actions):
@@ -159,7 +158,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--tilt", choices=("vector", "angles"), default="vector", help="entrada de inclinacion de la red")
+    ap.add_argument("--tilt", choices=tuple(pi.IMU_SIZES), default="vector", help="entrada de inclinacion de la red")
     args = ap.parse_args()
     out = RUNS / args.name
     out.mkdir(parents=True, exist_ok=True)
