@@ -138,3 +138,13 @@ Requiere la CLI `kaggle` con sesión iniciada. `run_uniforme.py` es una variante
 | `vector` continuada − `vector` anterior | +3.4 pts | [+1.3, +5.7] | 0.002 |
 
 Los dos modos no se distinguen estadísticamente. Se adopta `angles` porque usa menos entradas (158 frente a 165), corrige con menos amplitud (4.1° frente a 4.5° de media) y alcanzó ese nivel en menos iteraciones (1840 frente a 2700).
+
+El modo `imu` (176 entradas: ángulos, giro y aceleración del MPU6050) se entrenó desde cero durante 3 h con el crítico completo de 310 valores (`corrida_imu`, `comparacion_imu.npz`). Esa corrida cambia la entrada del actor y el crítico a la vez, por lo que no aísla el efecto de cada cambio:
+
+| Comparación (todas las coreografías) | Diferencia | IC 95 % | p |
+|---|---|---|---|
+| `imu` − `angles` | −1.8 pts | [−3.9, +0.2] | 0.10 |
+| `imu` − `vector` continuada | −0.9 pts | [−3.6, +1.7] | 0.51 |
+| `imu` − `vector` anterior | +2.5 pts | [−0.5, +5.8] | 0.14 |
+
+`imu` queda en 89.9 % (entrenamiento) y 93.1 % (nunca vistas), con 98 % en el robot ideal. Ninguna diferencia es significativa, así que se conserva `angles`. La aceleración no aportó información útil con este presupuesto de entrenamiento; en la evaluación en GPU corrigió con menos amplitud (3.1° de media).
