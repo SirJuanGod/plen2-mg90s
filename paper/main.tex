@@ -366,7 +366,8 @@ orders of magnitude of margin.
 \subsection{Baselines}\label{sec:baselines}
 \textit{Open loop} replays the reference. \textit{PD} adds hip and ankle corrections proportional to the estimated tilt
 and to the gyroscope rate in pitch and roll (eight gains), tuned by the cross-entropy method~\cite{rubinstein1999} on
-the training choreographies with randomized robots.
+the training choreographies with randomized robots, in the same simulator as the policy (12 rounds of 16 candidate gain
+sets, each tried on 3 new robots per choreography).
 
 \section{Experiments}
 \subsection{Protocol}
