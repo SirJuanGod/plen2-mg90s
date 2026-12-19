@@ -19,7 +19,7 @@ def outputs():
         out[name] = ok
         out[name + "_extra"] = np.array(list(extra.values()))
         out[name + "_ideal"] = run(ctrl, ["28", "46"], 1, IDEAL)[0]
-    x = np.random.default_rng(0).normal(size=(16, pi.OBS_SIZE)) * 3
+    x = np.random.default_rng(0).normal(size=(16, len(net.mean))) * 3
     out["red_salida"] = net(x)
     sys.path.insert(0, str(ROOT / "src" / "pi"))
     import face

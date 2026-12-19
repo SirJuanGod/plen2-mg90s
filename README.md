@@ -123,7 +123,7 @@ La red no genera el movimiento: suma una corrección acotada (6° a 20°) a las 
 ```mermaid
 flowchart LR
     C["Coreografía<br/>(18 articulaciones)"] -- "q_ref(t)" --> SUM(("+"))
-    C -- "vista previa<br/>+0.1 s, +0.24 s" --> OBS["Observación<br/>(165 valores)"]
+    C -- "vista previa<br/>+0.1 s, +0.24 s" --> OBS["Observación<br/>(158 valores)"]
     IMU["IMU"] -- "inclinación y giro" --> OBS
     OBS --> NET["Red MLP<br/>256 × 128"]
     NET -- "corrección<br/>filtrada y acotada" --> SUM

@@ -100,9 +100,29 @@ Requiere la CLI `kaggle` con sesión iniciada. `run_uniforme.py` es una variante
 
 | Carpeta | Contenido |
 |---|---|
-| `corrida_2gpu` | Red principal: registros, calidad por coreografía y evaluación |
+| `corrida_angles` | Red principal (modo `angles`, 3 h desde cero): registros, calidad por coreografía y evaluación |
+| `corrida_vector_continua` | Modo `vector`, continuación de `corrida_2gpu` |
+| `corrida_2gpu` | Red anterior (modo `vector`) |
 | `corrida_uniforme` | Variante con reparto uniforme |
 | `corrida_1gpu` | Primera corrida con una GPU |
 
 > [!NOTE]
-> Las corridas de `kaggle_out/` se entrenaron con el modelo generado en memoria, a precisión completa. El modelo oficial actual es `src/sim/plen2.xml`, que guarda las medidas con resolución de 0.01 mm. Evaluadas con los mismos 1792 pares (coreografía, robot), las diferencias son de 1 par con postura fija, 6 con PD y 10 con la red, y la tasa media cambia como máximo 0.23 puntos.
+> Las corridas `corrida_2gpu`, `corrida_uniforme` y `corrida_1gpu` se entrenaron con el modelo generado en memoria, a precisión completa. El modelo oficial actual es `src/sim/plen2.xml`, que guarda las medidas con resolución de 0.01 mm. Evaluadas con los mismos 1792 pares (coreografía, robot), las diferencias son de 1 par con postura fija, 6 con PD y 10 con la red, y la tasa media cambia como máximo 0.23 puntos.
+
+### Comparación de modos de inclinación
+
+`comparacion_vector_angles.npz` guarda la evaluación en CPU de las tres redes con los mismos 1792 pares (56 coreografías × 32 robots realistas). Las diferencias se calculan por coreografía (prueba de Wilcoxon e intervalo bootstrap del 95 %):
+
+| Red | De pie, entrenamiento (46) | De pie, nunca vistas (10) |
+|---|---|---|
+| `angles` | 91.8 % | 94.1 % |
+| `vector` continuada | 90.8 % | 94.1 % |
+| `vector` anterior | 87.0 % | 92.5 % |
+
+| Comparación (todas las coreografías) | Diferencia | IC 95 % | p |
+|---|---|---|---|
+| `angles` − `vector` continuada | +0.9 pts | [−0.5, +2.5] | 0.35 |
+| `angles` − `vector` anterior | +4.3 pts | [+2.1, +6.9] | 0.0005 |
+| `vector` continuada − `vector` anterior | +3.4 pts | [+1.3, +5.7] | 0.002 |
+
+Los dos modos no se distinguen estadísticamente. Se adopta `angles` porque usa menos entradas (158 frente a 165), corrige con menos amplitud (4.1° frente a 4.5° de media) y alcanzó ese nivel en menos iteraciones (1840 frente a 2700).
