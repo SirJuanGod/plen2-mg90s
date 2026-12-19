@@ -49,10 +49,9 @@ src/                    lo que se ejecuta y los datos del robot
     test_face.py          prueba con I2C simulado
   sim/                  modelo MuJoCo y reproductor de coreografías
   motions/              las 64 coreografías originales de PLEN2 (JSON)
-  arduino/              firmware original de PLEN2 (no se usa con la Pi)
 assets/                 piezas y medios
   stl/                  piezas originales de PLEN2
-  stl-mg90s/            piezas adaptadas al MG90S (build.py las genera)
+  stl-mg90s/            piezas adaptadas al MG90S (build.py: medidas que usa el simulador)
   stl-oled/             cabeza y barbilla para la OLED
   stl-mochila/          mochila con guías de cables (cables.png: mapa de cableado)
   stl-torso/            versión anterior en caja (descartada)
@@ -72,7 +71,7 @@ paper/                  artículo (LaTeX IEEE) y scripts que generan sus número
 
 ## Robot real
 
-**Piezas.** Imprime las de `assets/stl` y sustituye las que tengan versión en `assets/stl-mg90s`, `assets/stl-oled` y `assets/stl-mochila`. Cada carpeta tiene un `build.py` que las regenera si cambias una medida; mide tus servos y tu OLED con calibre, porque varían según el vendedor.
+**Piezas.** Imprime las de `assets/stl` y sustituye las que tengan versión en `assets/stl-mg90s`, `assets/stl-oled` y `assets/stl-mochila`. Mide tus servos y tu OLED con calibre: las medidas varían según el vendedor.
 
 **Raspberry Pi 5, una sola vez.** Activa I2C con `raspi-config`, añade a `/boot/firmware/config.txt` y reinicia:
 
@@ -126,14 +125,13 @@ El método está explicado en el artículo (`paper/main.pdf`):
 ```bash
 cd paper
 python analisis/resultados.py      # evalúa en CPU (unos 12 min) y escribe results.tex
-python figs.py                      # figuras
 latexmk -pdf main.tex               # versión anónima para la revisión
 pdflatex -jobname=main_final "\def\FINAL{}\input{main}"   # versión con autores
 ```
 
 ## Créditos
 
-Basado en [PLEN2](https://github.com/plenprojectcompany/PLEN2) de PLEN Project Company Inc. (modelo 3D: Takuya Kamura, Naohiro Hayaishi, Naoki Iwamaru; firmware: Kazuyuki Takase, Naohiro Hayaishi; estructura de movimientos: Naohiro Hayaishi, Natsuo Akazawa, Sho Suzuki). El firmware original tiene licencia MIT (`src/arduino/LICENSE.md`).
+Basado en [PLEN2](https://github.com/plenprojectcompany/PLEN2) de PLEN Project Company Inc. (modelo 3D: Takuya Kamura, Naohiro Hayaishi, Naoki Iwamaru; firmware: Kazuyuki Takase, Naohiro Hayaishi; estructura de movimientos: Naohiro Hayaishi, Natsuo Akazawa, Sho Suzuki). El firmware original de PLEN2 tiene licencia MIT ([`LICENSE-PLEN2.md`](LICENSE-PLEN2.md)); este repositorio no lo incluye, porque el robot usa la Raspberry Pi.
 
 Las leyes de PLEN siguen vigentes:
 

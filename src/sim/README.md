@@ -28,7 +28,7 @@ python play.py --check             # prueba todas y dice en cuáles se cae o gol
 - Los ejes van en mm. El hombro lleva el servo con el eje hacia el lado y la cadera con el eje hacia abajo.
 - `TIP` es la punta del pivote delantero de brazos y cadera.
 - En reposo, los brazos salen 11.5° hacia fuera.
-- La OLED va inclinada 13°, como en `assets/stl-oled/build.py`; los ojos del modelo son solo una imagen de ejemplo.
+- La OLED va inclinada 13°, como la ventana de `assets/stl-oled/head.stl`; los ojos del modelo son solo una imagen de ejemplo.
 
 **Choques:** todo choca contra el suelo, y una pierna contra la otra. No hay choque brazo-cuerpo.
 

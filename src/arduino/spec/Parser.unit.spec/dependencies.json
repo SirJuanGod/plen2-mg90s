@@ -1,6 +1,0 @@
-{
-	"root": "../../firmware/",
-	"import": [
-		"Parser"
-	]
-}
