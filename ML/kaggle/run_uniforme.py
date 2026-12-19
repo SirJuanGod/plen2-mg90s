@@ -14,7 +14,7 @@ train = work / "ML" / "train.py"
 old = "e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1"
 assert old in train.read_text()
 train.write_text(train.read_text().replace(old, "e.focus[:] = False"))
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mujoco>=4.1", "trimesh", "manifold3d", "shapely", "scipy", "networkx", "mujoco-warp", "rsl-rl-lib"], check=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mujoco>=4.1", "mujoco-warp", "rsl-rl-lib"], check=True)
 print("CPUs:", os.cpu_count(), flush=True)
 run = lambda *a: subprocess.run([sys.executable, "-u", *a], cwd=work, check=True)
 run("src/sim/build_model.py")

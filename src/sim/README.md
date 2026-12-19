@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-    STL["assets/stl*<br/>piezas impresas"] --> B["build_model.py"]
+    STL["assets/stl*<br/>piezas y modelo.json"] --> B["build_model.py"]
     B --> X["plen2.xml"]
     X --> P["play.py<br/>visor, video y revisión"]
     X --> E["ML/env.py<br/>entrenamiento"]
@@ -29,6 +29,17 @@ python play.py --check             # detecta caídas y choques con la mochila en
 | Sentido de giro y postura inicial | Los del editor de movimientos oficial de PLEN2 |
 | Posiciones de las articulaciones | Medidas en los agujeros y pivotes de los propios STL |
 | Rutas de las piezas | Relativas (`../../assets`), lo que permite mover la carpeta |
+
+## :straight_ruler: Medidas del modelo
+
+Las medidas que el simulador necesita y que un STL no contiene se guardan junto a las piezas, en archivos de datos:
+
+| Archivo | Contenido |
+|---|---|
+| `assets/stl-mg90s/modelo.json` | Ensanchamiento de cada pieza respecto a la original (`STRETCH`), posición y orientación de cada servo (`SERVOS`), dimensiones del MG90S |
+| `assets/stl-mochila/modelo.json` | Altura del torso, piezas de la mochila, volumen de batería, shield y Pi (`STACK`), posición y ejes del IMU |
+
+Las masas de las piezas impresas se calculan a partir del volumen de cada STL. Al modificar una pieza, su STL y su `modelo.json` deben exportarse juntos desde el mismo modelo CAD.
 
 ## :gear: Servo y masas
 

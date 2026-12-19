@@ -10,7 +10,7 @@ work = Path("/kaggle/working/PLEN2")
 code = next(Path("/kaggle/input").rglob("PLEN2.bin"))
 assert hashlib.sha256(code.read_bytes()).hexdigest() == SHA, "Kaggle monto una version vieja del proyecto: vuelva a lanzar"
 shutil.unpack_archive(code, work, "zip")
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mujoco>=4.1", "trimesh", "manifold3d", "shapely", "scipy", "networkx", "mujoco-warp", "rsl-rl-lib"], check=True)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mujoco>=4.1", "mujoco-warp", "rsl-rl-lib"], check=True)
 print("CPUs:", os.cpu_count(), flush=True)
 run = lambda *a: subprocess.run([sys.executable, "-u", *a], cwd=work, check=True)
 run("src/sim/build_model.py")

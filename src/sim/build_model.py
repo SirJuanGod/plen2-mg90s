@@ -1,4 +1,4 @@
-import importlib.util
+import json
 from pathlib import Path
 
 import mujoco
@@ -8,16 +8,32 @@ HERE = Path(__file__).parent
 ASSETS = HERE.parents[1] / "assets"
 
 
-def module(folder):
-    spec = importlib.util.spec_from_file_location(folder.replace("-", "_"), ASSETS / folder / "build.py")
-    made = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(made)
-    return made
+MG90S = json.loads((ASSETS / "stl-mg90s" / "modelo.json").read_text())
+PACK = json.loads((ASSETS / "stl-mochila" / "modelo.json").read_text())
+A, H, R, W = MG90S["A"], MG90S["H"], MG90S["R"], MG90S["W"]
+LENGTH, WIDTH, CASE_H, SHAFT_END = MG90S["LENGTH"], MG90S["WIDTH"], MG90S["CASE_H"], MG90S["SHAFT_END"]
 
 
-backpack = module("stl-mochila")
-mg90s = backpack.mg90s
-A, H, R, W = mg90s.A, mg90s.H, mg90s.R, mg90s.W
+def moved(part, points):
+    out = np.array(points, float)
+    for axis, planes in MG90S["STRETCH"].get(part, {}).items():
+        x = np.asarray(points, float)[..., int(axis)]
+        out[..., int(axis)] += sum(d * (x > p) for p, d in planes)
+    return out
+
+
+def direction(code):
+    v = np.zeros(3)
+    v["xyz".index(code[1])] = 1 if code[0] == "+" else -1
+    return v
+
+
+def servo_pose(part, index):
+    at, shaft, body = MG90S["SERVOS"][part][index]
+    z, x = direction(shaft), direction(body)
+    T = np.eye(4)
+    T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = x, np.cross(z, x), z, moved(part, at)
+    return T
 
 TORQUE = 1.8 * 0.0981
 SPEED = np.radians(60) / 0.10
@@ -27,8 +43,8 @@ PLASTIC = 1.1e-3
 SHIELD_G, BATTERY_G, PI_G = 35, 109, 70
 OLED_G = 5
 
-SH = np.array([0, 32.6 + H, -(27.2 - backpack.TORSO_TOP)])
-HIP = np.array([0, 20.8 + H, -(74.6 + H - backpack.TORSO_TOP)])
+SH = np.array([0, 32.6 + H, -(27.2 - PACK["TORSO_TOP"])])
+HIP = np.array([0, 20.8 + H, -(74.6 + H - PACK["TORSO_TOP"])])
 TIP = 15.7 + H / 2
 ROLL = SH + [0, 13.6 + R, -5.5]
 ELBOW = ROLL - [0, 0, 36.7]
@@ -91,7 +107,7 @@ PARTS = {
         ("ankle_right_back", "-y -x -z", (3, -3, -11.4), flip(FOOT) - [29.4 + H, 0, 0]),
         ("foot_right", "-y +x +z", (-13.1, -12.7, 0), (FOOT[0] + 1.07, -FOOT[1], FOOT[2] - 13.6 - A + 2.5))],
 }
-TORSO = [("body", "+y -z -x", (backpack.TORSO_TOP, 26.57, 38.36), (0, 0, 0)),
+TORSO = [("body", "+y -z -x", (PACK["TORSO_TOP"], 26.57, 38.36), (0, 0, 0)),
          ("head", "-y +x +z", (19.8, 22.3, 58.9), (0, 0, 0)), ("chin", "-y +z -x", (18.2, 0, 19.5), (0, 0, 0)),
          ("chest", "-y +x +z", (32.74, 26.15, 32.23), (8.8 + W, 0, -27.3)),
          ("servo_spacer", "+y -z -x", (-15.7, .5, -27.3), (9.5, 0, -29.55)),
@@ -139,12 +155,12 @@ def build():
     def add_parts(body, origin, parts, prefix):
         for part, code, at, to in parts:
             mesh = f"oled_{part}" if part in OLED_HEAD else part
-            folder = "stl-oled" if part in OLED_HEAD else "stl-mochila" if part in backpack.PARTS else "stl-mg90s"
+            folder = "stl-oled" if part in OLED_HEAD else "stl-mochila" if part in PACK["PARTS"] else "stl-mg90s"
             if spec.mesh(mesh) is None:
                 spec.add_mesh(name=mesh, file=f"{folder}/{part}.stl", scale=[.001] * 3,
                               inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_CONVEX)
             turn = rot(code)
-            place = np.array(to, float) - turn @ mg90s.moved(part, at)
+            place = np.array(to, float) - turn @ moved(part, at)
             pos = (place - origin) / 1000
             foot = part.startswith("foot")
             rgba = ([.15, .16, .18, 1] if part in BLACK else [.2, .4, .7, 1] if part in ("pack", "pack_base") else
@@ -156,11 +172,11 @@ def build():
                           mass=volume(ASSETS / folder / f"{part}.stl") * PLASTIC / 1000, rgba=rgba,
                           contype=contype, conaffinity=conaff, friction=[.8, .005, .0001], condim=4 if foot else 3)
 
-            for i in range(len(mg90s.SERVOS.get(part, ()))):
-                T = mg90s.servo_pose(part, i)
-                center = place + turn @ (T @ [mg90s.LENGTH / 2 - mg90s.SHAFT_END, 0, mg90s.CASE_H / 2, 1])[:3]
+            for i in range(len(MG90S["SERVOS"].get(part, ()))):
+                T = servo_pose(part, i)
+                center = place + turn @ (T @ [LENGTH / 2 - SHAFT_END, 0, CASE_H / 2, 1])[:3]
                 body.add_geom(name=f"{prefix}/servo{i}", type=mujoco.mjtGeom.mjGEOM_BOX, pos=(center - origin) / 1000,
-                              quat=quat(turn @ T[:3, :3]), size=np.array([mg90s.LENGTH, mg90s.WIDTH, mg90s.CASE_H]) / 2000,
+                              quat=quat(turn @ T[:3, :3]), size=np.array([LENGTH, WIDTH, CASE_H]) / 2000,
                               mass=SERVO_G / 1000, rgba=[.35, .15, .5, 1], contype=0, conaffinity=0)
 
     def add_block(body, origin, name, center, size, grams, rgba=(.1, .1, .12, 1)):
@@ -171,8 +187,8 @@ def build():
     torso = world.add_body(name="torso", pos=[0, 0, .181])
     torso.add_freejoint(name="root")
     add_parts(torso, zero, TORSO, "torso")
-    for (name, shape), grams in zip(backpack.stack().items(), (BATTERY_G, SHIELD_G, PI_G)):
-        add_block(torso, zero, name, shape.centroid, shape.extents, grams, (.1, .5, .25, 1))
+    for (name, box), grams in zip(PACK["STACK"].items(), (BATTERY_G, SHIELD_G, PI_G)):
+        add_block(torso, zero, name, box["centroid"], box["extents"], grams, (.1, .5, .25, 1))
     spec.add_mesh(name="strap_right", file="stl-mochila/strap.stl", scale=[.001, -.001, .001],
                   inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_CONVEX)
     torso.add_geom(name="torso/strap_right", type=mujoco.mjtGeom.mjGEOM_MESH, meshname="strap_right", mass=.002,
@@ -186,7 +202,7 @@ def build():
             ("eye_r", (12.3, -5, 20.2), (.2, 5, 6.5), 0, [.2, .9, 1, 1])):
         torso.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=np.array(pos) / 1000, quat=screen,
                        size=np.array(size) / 2000, mass=grams / 1000, rgba=rgba, contype=0, conaffinity=0)
-    torso.add_site(name="imu", pos=np.array(backpack.IMU_POS) / 1000, quat=quat(np.array(backpack.IMU_AXES, float).T))
+    torso.add_site(name="imu", pos=np.array(PACK["IMU_POS"]) / 1000, quat=quat(np.array(PACK["IMU_AXES"], float).T))
     for name, kind in (("gyro", mujoco.mjtSensor.mjSENS_GYRO), ("accel", mujoco.mjtSensor.mjSENS_ACCELEROMETER)):
         spec.add_sensor(name=name, type=kind, objtype=mujoco.mjtObj.mjOBJ_SITE, objname="imu")
     torso.add_camera(name="front", pos=[.36, -.18, .02], xyaxes=[.447, .894, 0, -.1, .05, 1],

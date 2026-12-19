@@ -44,7 +44,7 @@ flowchart LR
 Requisitos: Python 3.10 o superior.
 
 ```bash
-pip install mujoco numpy scipy trimesh manifold3d shapely imageio imageio-ffmpeg
+pip install mujoco numpy imageio imageio-ffmpeg
 python src/sim/build_model.py        # genera src/sim/plen2.xml a partir de las piezas
 python src/sim/play.py               # lista las 64 coreografías
 python src/sim/play.py 26            # reproduce la coreografía 26 en el visor 3D
