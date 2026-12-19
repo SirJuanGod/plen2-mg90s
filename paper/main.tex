@@ -62,8 +62,8 @@ pulse-width resolution. A choreography that works on one unit may fail on anothe
 Two classical remedies exist. The first is to add a feedback controller, typically proportional--derivative (PD)
 action on hip and ankle joints driven by the measured torso tilt. The second is to learn a full controller with
 reinforcement learning (RL), as done for quadrupeds and humanoids with high-quality actuators~\cite{hwangbo2019,rudin2022}.
-The first leaves performance on the table; the second discards the choreography, which is the very thing the user
-wants to see.
+The first is limited to a few fixed gains; the second replaces the choreography, which is what the user wants to
+see.
 
 Residual RL~\cite{johannink2019,silver2018} sits between them: the learned policy outputs a correction that is added to
 an existing controller. We apply it to choreography playback: the reference trajectory is kept, the arms are never
@@ -121,9 +121,8 @@ The robot is a PLEN2 whose printed parts were adapted to MG90S metal-gear micro 
 remaining servos use spare pins of the same board. An MPU6050 IMU sits on the board inside a backpack-shaped torso, so its
 axes are rotated with respect to the body; the fixed rotation is applied in software and a random mounting error of up
 to 3$^\circ$ is added during training. Table~\ref{tab:dof} lists the joints. The simulated robot weighs 0.715\,kg and
-stands 0.224\,m tall. The head carries a 0.96-inch OLED display in place of the original LEDs. The
-whole robot is 3D printed, and its electronics cost a small fraction of a research humanoid, which is precisely why its
-actuators are poor and its choreographies fragile.
+stands 0.224\,m tall. The head carries a 0.96-inch OLED display in place of the original LEDs. Every
+structural part is 3D printed.
 
 \begin{figure}[t]
 \centering
@@ -354,8 +353,8 @@ exported and run unchanged on the Raspberry Pi.}
 in a fall and the mean posture reward otherwise, smoothed over episodes from both GPUs. The robots of the first GPU sample
 choreographies uniformly. The robots of the second GPU sample with probability proportional to
 $\max(Q_{90}-Q_c,\,0.01)$, where $Q_{90}$ is the 90th percentile of the scores, capped at 10\% per choreography.
-The uniform half prevents forgetting; the focused half lifts the weakest choreographies; the cap keeps choreographies that
-cannot be fixed from absorbing the budget.
+The uniform half is meant to keep every choreography in practice and the focused half to lift the weakest ones,
+while the cap stops choreographies that cannot be fixed from taking the whole budget.
 
 \textbf{Deployment.} The trained actor, including its observation normalization, is exported to a NumPy file with
 77\,270 parameters. The robot runs the same \texttt{policy.py} module that the simulator uses to build observations and
@@ -367,8 +366,7 @@ orders of magnitude of margin.
 \subsection{Baselines}\label{sec:baselines}
 \textit{Open loop} replays the reference. \textit{PD} adds hip and ankle corrections proportional to the estimated tilt
 and to the gyroscope rate in pitch and roll (eight gains), tuned by the cross-entropy method~\cite{rubinstein1999} on
-the training choreographies with randomized robots. This is the classical alternative to learning: a fixed feedback law
-whose few gains are optimized numerically.
+the training choreographies with randomized robots.
 
 \section{Experiments}
 \subsection{Protocol}
@@ -438,16 +436,15 @@ it varies with the random draw of robots.}
 
 \textbf{Cost of imperfect hardware.} The gap between the ideal and the randomized robot measures what the hardware
 defects cost each controller on the training choreographies: open loop loses \GAPfixed\ points (\IDfixedTrain\ to
-\RESfixedTrain), PD loses \GAPpd\ and the residual policy loses \GAPpolicy. The policy therefore does two things: it completes choreographies that are
-infeasible open loop even on perfect hardware, and it absorbs most of the degradation caused by delay, backlash, weak
-torque and supply sag.
+\RESfixedTrain), PD loses \GAPpd\ and the residual policy loses \GAPpolicy. So the policy both completes choreographies that fall open loop even on a
+defect-free robot and loses fewer points than the other controllers to delay, backlash, weak torque and supply sag.
 
 \subsection{Training convergence}
 Table~\ref{tab:conv} and Fig.~\ref{fig:curves} summarize training. In the first 20 iterations the falls rise (from 16 to
 39 per robot-minute) as the randomly initialized policy perturbs the choreographies; by iteration 200 they are down to 3.5, and they end at 1.3 per robot-minute, that is, one fall every 46\,s of robot time on randomized robots
 that sample all choreographies uniformly (GPU~0). The reward per step levels off after about 300 iterations, while the
-validation score keeps creeping up (Fig.~\ref{fig:curve}). The policy standard deviation first grows as the policy
-explores, then shrinks from 0.22 to 0.18 as it commits to a correction.
+validation score keeps rising slowly (Fig.~\ref{fig:curve}). The standard deviation of the policy first grows,
+then shrinks from 0.22 to 0.18.
 
 \begin{table}[t]
 \caption{Training convergence (two T4 GPUs). Falls and reward are logged on GPU~0, whose robots sample all
@@ -484,16 +481,15 @@ exponential moving average (factor 0.3); the label gives the last logged value.}
 The last column of Table~\ref{tab:reward} shows where the reward comes from at convergence. Balance (0.97 of 1.0) and
 height (0.38 of 0.4) are almost saturated: the center of mass stays over the support polygon and the torso at the
 reference height. Posture reaches 0.84 of its maximum, which corresponds to a typical tilt error of about 0.08\,rad
-(5$^\circ$) relative to the ideal robot. Style is the term furthest from its maximum (0.26 of 0.6): the policy pays
-for balance with corrections, as intended, since style only asks for small corrections when they are not needed.
+(5$^\circ$) relative to the ideal robot. Style is the term furthest from its maximum (0.26 of 0.6): it rewards small
+corrections, and the policy makes the larger corrections that balance requires.
 Penalties stay small; the largest is jerk ($-0.09$), followed by slip ($-0.08$), and impacts are negligible.
 
 \subsection{Computational efficiency}
 The 900 iterations correspond to $2\times4096$ robots $\times$ 24 steps $\times$ 900 $\approx$ 177 million control steps,
 about 41 days of robot time at 50\,Hz, collected in 89 minutes on two GPUs of the free Kaggle tier, at about 33\,000
-control steps per second (five physics steps each). A complete study, training plus the paired evaluation, therefore
-needs no hardware beyond a laptop and a free account, which matters for the educational settings where these robots are
-used.
+control steps per second (five physics steps each). A complete study, training plus the paired evaluation, needs
+no hardware beyond a laptop and a free account.
 
 \textbf{Curriculum dynamics.} Fig.~\ref{fig:quality} shows the quality scores during training. The mean rises quickly
 and levels off near 0.73, while the 10th percentile keeps rising and the worst choreography only starts to improve after
@@ -537,8 +533,8 @@ This work & PLEN2, 18 DoF, 0.7\,kg & 56 choreographies & residual, 12 legs & 1 I
 \end{table}
 
 Like~\cite{imubiped2026}, the actor uses a single IMU and no joint encoders, which keeps the robot cheap; unlike it and
-the other locomotion works, the policy does not generate the motion but only corrects an existing one, which is what
-lets it keep a whole library of hand-made choreographies.
+the other locomotion works, the policy does not generate the motion but only corrects an existing one, so a whole
+library of hand-made choreographies is kept.
 
 \subsection{Curriculum ablation}\label{sec:ablation}
 To isolate the curriculum, we trained a second policy with identical code, seed, budget and hardware, except that the
@@ -610,9 +606,8 @@ Choreo. & Open & PD & PD (own) & Policy & Open/Pol. \\
 \end{table}
 
 \section{Discussion and Limitations}
-The residual formulation keeps the identity of each choreography while letting a small network absorb the defects of
-cheap hardware. Restricting the action to the legs and bounding it keeps the motion recognizable and makes the policy safe
-to deploy, since a zero output reproduces the original behavior.
+The policy may only add a bounded offset to the legs, so the arms and the timing of every choreography are left as
+authored, and a zero output reproduces the original playback.
 
 All results are in simulation. The servo, supply and floor parameters are ranges chosen to cover hobby-servo behavior,
 not measured on this unit, and the supply model in particular has not been validated. The simulation does not model
@@ -633,7 +628,7 @@ optimized PD controller, including on choreographies never seen in training. A t
 quality-focused sampling does not raise the average, but it balances the library: the weakest choreographies improve
 from 33\% to 51\% on average; whether it also helps on unseen choreographies remains open. Choreographies that fall
 even on a defect-free robot are completed by the learned policy but not by PD gains or a constant offset tuned for each
-of them, which indicates when a learned residual is worth its cost over classical tuning.
+of them.
 
 Training took 89 minutes on free GPUs, and the policy is a 77\,k-parameter network that runs in NumPy, so the approach
 fits the budget of a teaching laboratory. The priority for future work is the transfer to the printed robot, starting
