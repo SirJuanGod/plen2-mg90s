@@ -1,11 +1,10 @@
-"""Prueba plen.py + face.py sin hardware: un smbus falso registra a que direccion escribe cada hilo.  python test_face.py"""
 import struct
 import sys
 import tempfile
 import types
 from pathlib import Path
 
-LOG, ACCEL = [], [0, -16384, 0]                         # de pie, el MPU6050 lee Y = -1 g
+LOG, ACCEL = [], [0, -16384, 0]
 
 
 class FakeBus:
@@ -32,17 +31,17 @@ tmp = Path(tempfile.mkdtemp())
 plen.Robot.find_pwm = staticmethod(lambda gpio: (tmp / str(gpio)).mkdir() or tmp / str(gpio))
 plen.STEP_MS = 4
 robot = plen.Robot()
-robot.play(plen.motions()["26"])                        # Twist Dance
+robot.play(plen.motions()["26"])
 assert robot.face.mood == "happy"
 by = {}
 for bus, addr in LOG:
     by.setdefault(bus, set()).add(addr)
 assert by[robot.bus.id] == {0x40, 0x68}, "el hilo del robot solo habla con el PCA9685 y el IMU"
 assert by[robot.face.bus.id] == {0x3C}, "el hilo de la cara solo habla con la OLED"
-ACCEL[:] = [0, 0, -16384]                               # acostado
+ACCEL[:] = [0, 0, -16384]
 face.react(robot.face, robot.tilt, "happy")
 assert robot.face.mood == "dizzy"
-ACCEL[:] = [0, -14000, 8500]                            # unos 31 grados
+ACCEL[:] = [0, -14000, 8500]
 face.react(robot.face, robot.tilt, "happy")
 assert robot.face.mood == "worried"
 robot.relax()

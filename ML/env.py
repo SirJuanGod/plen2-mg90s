@@ -1,7 +1,3 @@
-"""Muchos PLEN2 a la vez, cada uno con sus propios defectos, haciendo coreografias. Para entrenar y para evaluar.
-
-La red solo ve lo que vera en el robot real (src/pi/policy.py): IMU, sus acciones anteriores y la coreografia.
-"""
 import sys
 from pathlib import Path
 
@@ -14,34 +10,28 @@ sys.path[:0] = [str(ROOT / "src" / "pi"), str(ROOT / "src" / "sim")]
 import plen                                                    # noqa: E402
 import policy as pi                                            # noqa: E402
 
-STEP = 0.004                   # s de fisica
+STEP = 0.004
 SUB = round(pi.DT / STEP)
-HOLD = 0.6                     # s quieto al final de cada coreografia
+HOLD = 0.6
 
-# Levantarse del suelo es otra tarea; en las demas excluidas los brazos golpean la mochila y las piernas no lo arreglan.
 EXCLUDED = {"58", "59", "17", "19", "1A", "1C", "2E", "30"}
-# Nunca se usan al entrenar: sirven para saber si la red generaliza a movimientos que no ha visto.
 HELD_OUT = {"04", "08", "0C", "15", "1F", "23", "2B", "49", "4B", "56"}
 
-# --- Realismo. Servos: MG90S medidos por PLEN-ISAAC (4.45-9.13 rad/s, holgura 0.026-0.069 rad, retardo 40-96 ms);
-# el limite bajo de velocidad baja a 3 porque con carga van mas lentos. El resto son margenes prudentes ---
 RANDOM = dict(
     speed=(3.0, 9.1), torque=(0.75, 1.05), lash=(0.026, 0.069), delay=(0.040, 0.096), stiffness=(2.0, 4.5),
-    zero=np.radians(2.0),      # error al montar cada horn
+    zero=np.radians(2.0),
     mass=(0.9, 1.12), com=0.006, friction=(0.45, 1.1),
     mount=np.radians(3.0), gyro_bias=0.03, gyro_noise=0.06, accel_noise=0.5, accel_bias=0.3, push=0.12,
-    armature=(0.5, 3.0),       # inercia del motor vista a traves de la reductora, por servo (x 1e-4 kg m2)
-    links=0.10,                # error de masa de cada pieza impresa y servo
-    floor=(0.008, 0.03),       # constante de tiempo del contacto pie-suelo: baldosa ... alfombra
-    # Fuente de los servos (portapilas 2x18650 y regulador de la shield, sin medir): cae con la corriente total
-    supply=(0.05, 0.25), current=(3.0, 8.0), load=(0.0, 1.0),     # ohmios, limite de A, A de la Pi si comparte fuente
-    pwm=True)                  # el PCA9685 a 50 Hz solo da pasos de 4.9 us (~0.47 grados)
-# Mismo robot sin defectos, con servo de catalogo: para medir cuanto cuesta el realismo
+    armature=(0.5, 3.0),
+    links=0.10,
+    floor=(0.008, 0.03),
+    supply=(0.05, 0.25), current=(3.0, 8.0), load=(0.0, 1.0),
+    pwm=True)
 IDEAL = dict(
     speed=(10.47, 10.47), torque=(1, 1), lash=(0, 0), delay=(0, 0), stiffness=(3, 3), zero=0, mass=(1, 1), com=0,
     friction=(0.8, 0.8), mount=0, gyro_bias=0, gyro_noise=0, accel_noise=0, accel_bias=0, push=0,
     armature=(1, 1), links=0, floor=(0.02, 0.02), supply=(0, 0), current=(1e9, 1e9), load=(0, 0), pwm=False)
-VOLT, STALL = 5.0, 0.75        # V sin carga; A de un MG90S bloqueado (hoja de datos: 0.7-0.9 A)
+VOLT, STALL = 5.0, 0.75
 PWM = np.radians(20000 / 4096 / plen.US_PER_DEG)
 
 WEIGHTS = dict(posture=2.0, balance=1.0, steady=0.5, height=0.4, stepping=0.5, style=0.6,
@@ -50,7 +40,6 @@ FALL = -8.0
 
 
 def build():
-    """El robot de sim/ con solo los pies (y el suelo) chocando, que es lo que hace falta para equilibrarse."""
     import build_model
     spec = build_model.build()
     spec.option.timestep = STEP
@@ -58,12 +47,12 @@ def build():
     for geom in spec.geoms:
         foot = "/foot_" in (geom.name or "")
         if geom.name != "floor":
-            geom.contype, geom.conaffinity = (1, 1) if foot else (0, 0)       # los pies tambien chocan entre si
+            geom.contype, geom.conaffinity = (1, 1) if foot else (0, 0)
     model = spec.compile()
     for side in ("left", "right"):
         body = spec.body(f"{side}_foot_roll")
         sole = spec.geom(f"{side}_foot_roll/foot_{side}")
-        g = model.geom(sole.name)                              # centro de la cara de abajo del pie, en ejes de su cuerpo
+        g = model.geom(sole.name)
         mesh, R = model.mesh(g.dataid[0]), np.zeros(9)
         mujoco.mju_quat2Mat(R, g.quat)
         points = model.mesh_vert[mesh.vertadr[0]:mesh.vertadr[0] + mesh.vertnum[0]] @ R.reshape(3, 3).T + g.pos
@@ -75,7 +64,6 @@ def build():
 
 
 def cuda():
-    """Hay GPU NVIDIA con MuJoCo Warp instalado."""
     try:
         import warp as wp
         return wp.is_cuda_available()
@@ -84,7 +72,6 @@ def cuda():
 
 
 def quat2mat(q):
-    """Cuaterniones (w, x, y, z) a matrices de giro aplanadas (..., 9), por lotes."""
     w, x, y, z = np.moveaxis(q, -1, 0)
     return np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
                      2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
@@ -92,10 +79,6 @@ def quat2mat(q):
 
 
 class WarpBatch:
-    """Lo que Env usa de mujoco.batch.Batch, con la fisica en la GPU (MuJoCo Warp, float32).
-
-    Env sigue en numpy, compartiendo pi/policy.py con la Raspberry: antes de cada paso se suben qpos, qvel y ctrl,
-    y despues se bajan las variables que Env lee."""
     QUAT = {"xmat": "xquat", "site_xmat": "site_xquat"}
     PUSH = ("qpos", "qvel", "ctrl")
     FIELDS = ("dof_damping", "actuator_forcerange", "actuator_gainprm", "actuator_biasprm", "body_mass", "body_ipos",
@@ -110,10 +93,10 @@ class WarpBatch:
         mujoco.mj_forward(m, d)
         self.m = mjw.put_model(m, batch_sizes={f: nsim for f in self.FIELDS})
         self.d = mjw.put_data(m, d, nworld=nsim, nconmax=16, njmax=96)
-        self.m.opt.warn_overflow &= ~mjw.OverflowType.ITERATIONS    # 8 iteraciones, como en el procesador: aviso esperado
+        self.m.opt.warn_overflow &= ~mjw.OverflowType.ITERATIONS
         self.host, self.fields, self.graph = {}, {}, None
-        if wp.get_device().is_cuda:                            # un paso entero como grafo CUDA: sin coste de lanzar kernels
-            mjw.step(self.m, self.d)                           # compila antes de capturar; Env reinicia todo despues
+        if wp.get_device().is_cuda:
+            mjw.step(self.m, self.d)
             with wp.ScopedCapture() as capture:
                 mjw.step(self.m, self.d)
             self.graph = capture.graph
@@ -130,7 +113,7 @@ class WarpBatch:
         for name in self.PUSH:
             if name in self.host:
                 getattr(self.d, name).assign(self.host[name].astype(np.float32))
-        if "actuator_forcerange" in self.fields:                # cambia en cada paso con el voltaje
+        if "actuator_forcerange" in self.fields:
             self.m.actuator_forcerange.assign(self.fields["actuator_forcerange"].astype(np.float32))
 
     def bind(self, name):
@@ -165,7 +148,6 @@ class WarpBatch:
 
 
 def turn(axis_angle):
-    """Matrices de giro pequeno, por lotes."""
     x, y, z = np.moveaxis(axis_angle, -1, 0)
     o = np.zeros_like(x)
     return np.eye(3) + np.stack([np.stack([o, -z, y], -1), np.stack([z, o, -x], -1), np.stack([-y, x, o], -1)], -2)
@@ -176,7 +158,7 @@ class Env:
         self.n, self.realism, self.rng, self.random_start = n, realism, np.random.default_rng(seed), random_start
         self.model = m = build()
         self.joints = [m.actuator(i).name for i in range(m.nu)]
-        warp = cuda() if warp is None else warp                # warp=True sin GPU: MuJoCo Warp en el procesador (pruebas)
+        warp = cuda() if warp is None else warp
         self.b = WarpBatch(m, n) if warp else batch.Batch(m, nsim=n, **({"nthread": threads} if threads else {}))
         self.qadr = np.array([m.joint(j).qposadr[0] for j in self.joints])
         self.vadr = np.array([m.joint(j).dofadr[0] for j in self.joints])
@@ -211,24 +193,22 @@ class Env:
 
         self.tilt, self.eyes = pi.Tilt(n), pi.Observer(n)
         self.k, self.t = np.zeros(n, int), np.zeros(n, int)
-        self.sent = np.zeros((n, 8, m.nu))                     # ultimas ordenes, para el retardo
-        self.volt = np.ones(n)                                 # voltaje de los servos / VOLT
+        self.sent = np.zeros((n, 8, m.nu))
+        self.volt = np.ones(n)
         self.robot = {}
-        self.odds = np.full(len(self.slots), 1 / len(self.slots))     # reparto de coreografias de los robots de refuerzo
-        self.focus = np.zeros(n, bool)                         # robots de refuerzo; los demas las practican todas por igual
+        self.odds = np.full(len(self.slots), 1 / len(self.slots))
+        self.focus = np.zeros(n, bool)
         self.prev = np.zeros((n, 2, len(self.fix)))
         self.last_sole = np.zeros((n, 2, 3))
         self.reset(np.arange(n))
 
-    # ---- referencia ----
     def _reference(self):
-        """Postura que deberia tener el torso si el pie (o pies) de apoyo pisan planos."""
         m, d = self.model, mujoco.MjData(self.model)
         shape = self.track.shape[:2]
         up, height, load = np.zeros((*shape, 3)), np.zeros(shape), np.zeros((*shape, 2))
         for k, track in enumerate(self.track):
             for t, pose in enumerate(track):
-                if t and np.array_equal(pose, track[t - 1]):      # 64 % de los fotogramas repiten el anterior
+                if t and np.array_equal(pose, track[t - 1]):
                     up[k, t], height[k, t], load[k, t] = up[k, t - 1], height[k, t - 1], load[k, t - 1]
                     continue
                 d.qpos[:7] = [0, 0, 0, 1, 0, 0, 0]
@@ -249,7 +229,6 @@ class Env:
         load = np.stack([[np.convolve(pad(load[k, :, i]), smooth, "valid") for i in range(2)] for k in range(len(load))]).swapaxes(1, 2)
         return up, height, load
 
-    # ---- un robot distinto para cada simulacion ----
     def randomize(self, ids):
         r, c, m, g = self.realism, len(ids), self.model, self.rng
         one = lambda key, *shape: g.uniform(*r[key], size=(c, *shape))
@@ -291,7 +270,6 @@ class Env:
         self.t[ids] = start
         pose = self.track[slots, self.t[ids]] + self.robot["zero"][ids]
         up = self.up_ref[slots, self.t[ids]]
-        # giro minimo que lleva "arriba" del torso a la vertical del mundo
         half = np.concatenate([1 + up[:, 2:], up[:, 1:2], -up[:, :1], np.zeros((c, 1))], -1)
         self.qpos[ids, :7] = np.concatenate([np.zeros((c, 2)), self.height_ref[slots, self.t[ids], None] + 0.004,
                                              half / np.linalg.norm(half, axis=-1, keepdims=True)], -1)
@@ -306,13 +284,11 @@ class Env:
         self.tilt.reset(ids, up * pi.G)
         self.eyes.reset(ids, up)
 
-    # ---- lo que ve la red ----
     def observe(self):
         ahead = self.track[self.k[:, None], self.t[:, None] + np.array(pi.PREVIEW)]
         return self.eyes.observe(ahead, self.up_ref[self.k, self.t])
 
     def privileged(self):
-        """Lo que solo sabe el critico durante el entrenamiento."""
         R, r = self.R, self.robot
         error = self.qpos[:, self.qadr] - self.track[self.k, self.t]
         return np.concatenate([
@@ -322,33 +298,29 @@ class Env:
             (self.volt[:, None] - 1) * 5], -1)
 
     def sense(self, gyro, accel):
-        """IMU con sus defectos, ya girado a ejes del robot igual que en la Raspberry."""
         r, g, q = self.robot, self.rng, self.realism
         gyro = np.einsum("nij,nj->ni", r["mount"], gyro) + r["gyro_bias"] + g.normal(size=gyro.shape) * q["gyro_noise"]
         accel = np.einsum("nij,nj->ni", r["mount"], accel) + r["accel_bias"] + g.normal(size=accel.shape) * q["accel_noise"]
         gyro, accel = np.clip(gyro, -8.7, 8.7) @ pi.SENSOR_TO_ROBOT.T, np.clip(accel, -39, 39) @ pi.SENSOR_TO_ROBOT.T
         self.eyes.see(self.tilt.update(gyro, accel), gyro)
 
-    # ---- un paso de 20 ms ----
     def step(self, raw):
         n, r = self.n, self.robot
         order = self.track[self.k, np.minimum(self.t + 1, self.track.shape[1] - 1)]
         action = self.eyes.act(raw)
         order[:, self.fix] += np.radians(action)
-        order = np.clip(order, self.low, self.high)            # la Raspberry nunca manda un giro en el que chocan piezas
-        if self.realism["pwm"]:                                # cada servo cae en su propia rejilla de pulsos
+        order = np.clip(order, self.low, self.high)
+        if self.realism["pwm"]:
             order = (np.round(order / PWM + r["phase"]) - r["phase"]) * PWM
         order = order + r["zero"]
-        # con mucha corriente cae el voltaje (y el regulador la limita): todos los servos pierden par a la vez
         amps = r["base"][:, 0] + STALL * (np.abs(self.force) / r["force"]).sum(-1)
         volt = np.minimum(1 - r["ohm"][:, 0] * amps / VOLT, r["amp"][:, 0] / amps.clip(1e-6)).clip(0.3, 1)
-        self.volt = 0.5 * self.volt + 0.5 * volt                # condensadores: no cae de golpe
+        self.volt = 0.5 * self.volt + 0.5 * volt
         self.limit[:, :, 0], self.limit[:, :, 1] = -r["force"] * self.volt[:, None], r["force"] * self.volt[:, None]
         self.sent = np.roll(self.sent, 1, axis=1)
         self.sent[:, 0] = order
         gyro, accel = np.zeros((n, 3)), np.zeros((n, 3))
         for s in range(SUB):
-            # cada servo obedece la orden que le llego hace "delay" pasos, y no nota errores menores que su holgura
             age = np.clip((r["delay"] - s + SUB - 1) // SUB, 0, self.sent.shape[1] - 1)
             wanted = np.take_along_axis(self.sent, age[:, None], 1)[:, 0]
             q = self.qpos[:, self.qadr]
@@ -359,7 +331,7 @@ class Env:
             accel += self.sensors[:, self.adr["accel"]:self.adr["accel"] + 3] / SUB
         self.t += 1
         if self.realism["push"]:
-            hit = self.rng.random(n) < pi.DT / 3               # un empujoncito cada 3 s de media
+            hit = self.rng.random(n) < pi.DT / 3
             self.qvel[hit, :2] += self.rng.uniform(-1, 1, (hit.sum(), 2)) * self.realism["push"]
         self.sense(gyro, accel)
         return self._score(action)
@@ -370,7 +342,7 @@ class Env:
 
     def _score(self, action):
         n, ref = self.n, (self.k, self.t)
-        up = self.R[:, 2]                                      # "arriba" real visto desde el torso
+        up = self.R[:, 2]
         sole = self.site[:, self.sole]
         flat = self.sitemat[:, self.sole].reshape(n, 2, 3, 3)
         self.force_z = np.stack([np.linalg.norm(self.sensors[:, self.adr[s]:self.adr[s] + 3], axis=-1) for s in ("left_force", "right_force")], -1)
@@ -378,7 +350,6 @@ class Env:
         touch = self.force_z > 0.05 * self.weight
         self.height = self.xpos[:, self.torso, 2] - sole[..., 2].min(-1)
 
-        # centro de masas respecto a la suela (o al segmento entre las dos), con 60 % del tamano de la suela
         com = self.com[:, self.torso, :2]
         a, b = sole[:, 0, :2], sole[:, 1, :2]
         w = np.clip(((com - a) * (b - a)).sum(-1) / ((b - a) ** 2).sum(-1).clip(1e-9), 0, 1)

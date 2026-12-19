@@ -1,4 +1,3 @@
-"""Hay un ajuste fijo de las 12 articulaciones de pierna (dentro del margen de la red) que salve la rutina?"""
 import sys
 from pathlib import Path
 

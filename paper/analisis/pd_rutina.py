@@ -1,4 +1,3 @@
-"""Para cada rutina dificil: PD global, PD ajustado solo a esa rutina, y robot ideal sin control."""
 import sys
 from pathlib import Path
 
@@ -10,7 +9,7 @@ from evaluate import run, pd, nothing, PD_FILE, IDEAL
 g = np.load(PD_FILE)
 for slot in sys.argv[1:]:
     mean, std, rng = g.copy(), np.full(8, 0.8), np.random.default_rng(0)
-    for r in range(8):                                     # entropia cruzada, como tune() pero en una sola rutina
+    for r in range(8):
         tries = np.vstack([mean, mean + std * rng.normal(size=(11, 8))])
         score = run(pd(np.repeat(tries, 6, 0)), [slot], 72, seed=1000 + r)[0].reshape(12, 6).mean(1)
         best = tries[np.argsort(-score)[:4]]

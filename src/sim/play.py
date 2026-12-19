@@ -1,9 +1,8 @@
-"""Reproduce las coreografias de ../motions en MuJoCo, con fisica.
-
-    python play.py                  lista las coreografias
-    python play.py 26               abre el visor con la 26 (Twist Dance), en bucle
-    python play.py 26 --video x.mp4 guarda un video (pip install imageio imageio-ffmpeg)
-    python play.py --check          prueba todas y dice en cuales se cae
+"""
+python play.py                  lista las coreografias
+python play.py 26               visor con la 26, en bucle
+python play.py 26 --video x.mp4 guarda un video
+python play.py --check          prueba todas y dice en cuales se cae
 """
 import argparse
 import sys
@@ -17,7 +16,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "pi"))
 from plen import STEP_MS, UNSAFE, motions, targets             # noqa: E402  (el mismo codigo que mueve el robot)
 
-SETTLE = 0.6                   # s quieto al principio y al final
+SETTLE = 0.6
 
 
 class Player:
@@ -27,10 +26,9 @@ class Player:
         self.joints = [self.model.actuator(i).name for i in range(self.model.nu)]
 
     def run(self, path, on_step=lambda: True):
-        """Reproduce una coreografia. on_step se llama en cada paso; si devuelve False, se detiene."""
         m, d = self.model, self.data
         mujoco.mj_resetData(m, d)
-        if "Get_Up" in path.name:                              # estas empiezan tumbado
+        if "Get_Up" in path.name:
             lean = np.radians(45 if "Down" in path.name else -45)
             d.joint("root").qpos[:] = [0, 0, .06, np.cos(lean), 0, np.sin(lean), 0]
         goals = np.radians(targets(path, self.joints))
@@ -56,10 +54,9 @@ class Player:
 
 
 def bump(player, path):
-    """Cuanto se meten brazos o piernas en el pecho o la mochila (mm), moviendo solo las articulaciones."""
     m, d = player.model, player.data
     pack = [m.geom(f"torso/{n}").id for n in ("chest", "pack", "pack_base", "pack_flap")]
-    joined = ("torso", "shoulder_pitch", "thigh_yaw")          # estos tocan el torso porque van unidos a el
+    joined = ("torso", "shoulder_pitch", "thigh_yaw")
     limbs = [g for g in range(m.ngeom) if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH
              and not m.body(m.geom_bodyid[g]).name.endswith(joined)]
     address = [m.joint(j).qposadr[0] for j in player.joints]

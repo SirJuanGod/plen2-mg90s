@@ -28,6 +28,15 @@ Sin pantalla, por ejemplo en un servidor, se puede generar un video:
 MUJOCO_GL=egl python src/sim/play.py 26 --video twist.mp4
 ```
 
+## Documentación de cada carpeta
+
+El código lleva solo los comentarios imprescindibles; las explicaciones (cableado, calibración, unidades, parámetros, cómo correr cada script) están en el README de cada carpeta:
+
+- [`src/pi/README.md`](src/pi/README.md): programa de la Raspberry, cableado, calibración de servos, OLED e IMU.
+- [`src/sim/README.md`](src/sim/README.md): modelo MuJoCo, ejes, masas y servos.
+- [`ML/README.md`](ML/README.md): entorno con defectos, entrenamiento, evaluación y Kaggle.
+- [`paper/README.md`](paper/README.md): artículo, estadística y scripts que generan sus números.
+
 ## Estructura del repositorio
 
 ```

@@ -1,11 +1,6 @@
-"""Cara de PLEN2 en la OLED 0.96" de la cabeza (SSD1306, 128x64, I2C 0x3C): ojos que reaccionan a lo que hace el robot.
-
-    python face.py demo       recorre todas las expresiones en la pantalla (en la Raspberry)
-    python face.py preview    guarda face_preview.png con todas las expresiones (en cualquier PC, sin pantalla)
-
-Conexion: al mismo bus I2C que la shield (SDA = GPIO2, SCL = GPIO3) con 3.3 V y GND. El orden de los 4 pines del
-modulo cambia segun el vendedor (GND-VCC-SCL-SDA o VCC-GND-SCL-SDA): lealo en la placa antes de conectar.
-Solo necesita numpy y smbus, como plen.py. La cara se dibuja en su propio hilo para no frenar los servos.
+"""
+    python face.py demo       expresiones en la pantalla
+    python face.py preview    guarda assets/img/face_preview.png
 """
 import random
 import struct
@@ -19,10 +14,9 @@ import numpy as np
 
 W, H = 128, 64
 ADDRESS = 0x3C
-FPS = 12                       # una pantalla entera ocupa ~23 ms del bus I2C que comparten los servos
-ROTATE = False                 # True si la pantalla queda al reves en la cabeza
+FPS = 12
+ROTATE = False
 
-# open: apertura del ojo; brow: parpado inclinado (+ enfadado/decidido, - preocupado); smile: ojos en arco
 MOODS = {
     "neutral": {},
     "happy": dict(smile=True),
@@ -34,7 +28,6 @@ MOODS = {
     "dizzy": dict(kind="x"),
 }
 
-# Expresion de cada coreografia por palabras de su nombre (motions/*.json); la primera que coincide manda
 BY_NAME = [("Get_Up", "dizzy"), ("Sneeze", "surprised"), ("Relax", "sleepy"), ("Breathing", "sleepy"),
            ("Stretch", "sleepy"), ("Dance", "happy"), ("Wiggle", "happy"), ("Twist", "happy"), ("Hug", "happy"),
            ("Clap", "happy"), ("High-five", "happy"), ("Bow", "happy"), ("Propose", "happy"), ("Kick", "determined"),
@@ -45,12 +38,10 @@ Y, X = np.mgrid[0:H, 0:W]
 
 
 def mood_for(name):
-    """Expresion para una coreografia; las demas (caminar, cajas, pasos) ponen cara de concentracion."""
     return next((mood for word, mood in BY_NAME if word in name), "focused")
 
 
 def eye(cx, cy, inner, open=1.0, brow=0.0, smile=False, kind="rect"):
-    """Mascara (H, W) de un ojo con centro (cx, cy). inner = +1 si la nariz queda a su derecha en la pantalla."""
     if kind == "x":
         box = (np.abs(X - cx) <= 11) & (np.abs(Y - cy) <= 11)
         return box & ((np.abs((X - cx) - (Y - cy)) <= 3) | (np.abs((X - cx) + (Y - cy)) <= 3))
@@ -60,10 +51,10 @@ def eye(cx, cy, inner, open=1.0, brow=0.0, smile=False, kind="rect"):
     r = min(7, h)
     dx, dy = np.clip(np.abs(X - cx) - (w - r), 0, None), np.clip(np.abs(Y - cy) - (h - r), 0, None)
     mask = dx ** 2 + dy ** 2 <= r ** 2
-    if brow:                   # el parpado baja hacia la nariz (decidido) o hacia fuera (preocupado)
+    if brow:
         side = np.sign(brow) * inner * (X - cx) / w
         mask &= Y >= cy - h + abs(brow) * h * (1 + side)
-    if smile:                  # arco ^ grueso, como ojos cerrados de risa
+    if smile:
         outer = (X - cx) ** 2 / w ** 2 + (Y - cy - 6) ** 2 / 14 ** 2 <= 1
         inner = (X - cx) ** 2 / (w - 6) ** 2 + (Y - cy - 6) ** 2 / 8 ** 2 <= 1
         return outer & ~inner & (Y <= cy + 6)
@@ -71,7 +62,6 @@ def eye(cx, cy, inner, open=1.0, brow=0.0, smile=False, kind="rect"):
 
 
 def draw(mood="neutral", gaze=(0.0, 0.0), blink=False):
-    """Imagen (H, W) bool. gaze en [-1, 1]: x hacia la derecha de la pantalla, y hacia abajo."""
     p = dict(MOODS[mood])
     if blink and p.get("kind", "rect") == "rect":
         p["open"] = min(p.get("open", 1.0), 0.08)
@@ -80,12 +70,10 @@ def draw(mood="neutral", gaze=(0.0, 0.0), blink=False):
 
 
 def pages(frame):
-    """Del dibujo a los 8 bloques de 128 bytes de la SSD1306: cada byte es una columna de 8 pixeles, el bit 0 arriba."""
     return np.packbits(frame.reshape(8, 8, W), axis=1, bitorder="little").reshape(8, W)
 
 
 class Face:
-    """Pantalla viva: un hilo redibuja a FPS, parpadea solo y suaviza la mirada. Cambie mood y look() desde fuera."""
 
     def __init__(self, bus=None):
         if bus is None:
@@ -107,7 +95,6 @@ class Face:
         self.target[:] = x, y
 
     def close(self):
-        """Para el hilo y deja dibujada la ultima expresion (la pantalla la conserva sin el programa)."""
         self.running = False
         self.thread.join()
         try:
@@ -116,7 +103,6 @@ class Face:
             pass
 
     def show(self, frame):
-        """Manda solo las filas de 8 pixeles que cambiaron, en trozos de 32 bytes (limite de smbus)."""
         new = pages(frame)
         for page in range(8):
             if self.sent is not None and np.array_equal(new[page], self.sent[page]):
@@ -142,10 +128,6 @@ class Face:
 
 
 def gaze_from(angles, joints):
-    """Hacia donde se inclina el robot segun lo que mandan las caderas (medido en el simulador).
-
-    Con los pies apoyados, roll izquierda + roll derecha > 0 inclina el torso a la izquierda del robot, que en la
-    pantalla es la derecha; pitch izquierda - pitch derecha > 0 lo inclina hacia delante (reverencia): mira abajo."""
     a = dict(zip(joints, angles))
     side = (a["left_thigh_roll"] + a["right_thigh_roll"]) / 2
     forward = (a["left_thigh_pitch"] - a["right_thigh_pitch"]) / 2
@@ -153,21 +135,19 @@ def gaze_from(angles, joints):
 
 
 class Tilt:
-    """MPU6050 de la shield (0x68), solo acelerometro: angulo con la vertical. None si no esta conectado."""
 
     def __init__(self, bus):
         self.bus = bus
-        bus.write_byte_data(0x68, 0x6B, 0)                     # despertar
+        bus.write_byte_data(0x68, 0x6B, 0)
 
     def degrees(self):
         raw = self.bus.read_i2c_block_data(0x68, 0x3B, 6)
         ax, ay, az = struct.unpack(">hhh", bytes(raw))
         g = max(1.0, (ax * ax + ay * ay + az * az) ** 0.5)
-        return float(np.degrees(np.arccos(np.clip(-ay / g, -1, 1))))   # de pie el sensor lee Y = -1 g (policy.py)
+        return float(np.degrees(np.arccos(np.clip(-ay / g, -1, 1))))
 
 
 def react(face, tilt, mood):
-    """Con el IMU: preocupado si se inclina mas de 25 grados y mareado si pasa de 50 (caido)."""
     if tilt is None:
         face.mood = mood
         return
@@ -179,7 +159,6 @@ def react(face, tilt, mood):
 
 
 def png(frame, path, scale=3):
-    """PNG en blanco y negro sin dependencias, para ver las caras en un PC."""
     img = np.kron(frame.astype(np.uint8) * 255, np.ones((scale, scale), np.uint8))
     raw = b"".join(b"\x00" + row.tobytes() for row in img)
     chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
@@ -188,9 +167,8 @@ def png(frame, path, scale=3):
 
 
 def check():
-    """Empaquetado de la SSD1306 y que cada expresion dibuje algo dentro de la pantalla."""
     frame = np.zeros((H, W), bool)
-    frame[9, 5] = True                                         # fila 9 = pagina 1, bit 1
+    frame[9, 5] = True
     assert pages(frame)[1, 5] == 0b10 and pages(frame).sum() == 2
     for mood in MOODS:
         for gaze in ((0, 0), (1, 1), (-1, -1)):

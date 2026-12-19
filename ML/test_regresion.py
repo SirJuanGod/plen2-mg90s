@@ -1,8 +1,3 @@
-"""Regresion exacta: guarda o compara las salidas del simulador, la red, el PD, el modelo y la cara.
-
-    python ML/test_regresion.py --guardar   antes de tocar el codigo
-    python ML/test_regresion.py             despues: falla si cambia un solo numero
-"""
 import hashlib
 import subprocess
 import sys

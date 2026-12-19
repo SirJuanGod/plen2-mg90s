@@ -1,4 +1,3 @@
-"""Figuras del paper desde la salida de Kaggle (ML/kaggle_out/corrida_2gpu). python paper/figs.py"""
 import csv
 from pathlib import Path
 
@@ -32,7 +31,6 @@ def curve():
 
 
 def per_choreography():
-    """Una columna IEEE: dos paneles de puntos horizontales, 28 coreografias cada uno."""
     data = sorted(rows("por_rutina.csv"), key=lambda r: (float(r["red"]), float(r["pd"])))
     half = (len(data) + 1) // 2
     fig, axes = plt.subplots(1, 2, figsize=(3.45, 4.3), sharex=True)
@@ -54,7 +52,6 @@ def per_choreography():
 
 
 def quality():
-    """Calidad por coreografia durante el entrenamiento: media, percentil 10 y la peor (misma escala, un eje)."""
     r = list(csv.reader(open(RUN / "calidad.csv")))
     it = [int(x[0]) for x in r[1:]]
     q = np.array([x[1:] for x in r[1:]], float)
@@ -70,7 +67,6 @@ def quality():
 
 
 def curves():
-    """Recompensa, caidas y std de la politica: bruto (claro) y suavizado (grueso)."""
     log = rows("log.csv")
     it = [int(r["iteracion"]) for r in log]
     panels = (("recompensa", "Reward / step"), ("caidas_por_min", "Falls / robot-min"), ("std", "Policy std"))
@@ -78,7 +74,7 @@ def curves():
     for ax, (key, label) in zip(axes, panels):
         raw = [float(r[key]) for r in log]
         smooth, m = [], raw[0]
-        for v in raw:                                          # media movil exponencial, como TensorBoard
+        for v in raw:
             m = 0.7 * m + 0.3 * v
             smooth.append(m)
         ax.plot(it, raw, color="#9dc8f7", lw=1)

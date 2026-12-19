@@ -1,13 +1,3 @@
-"""Evaluacion final en CPU (MuJoCo) y todos los numeros del paper que dependen de ella.
-
-    python paper/analisis/resultados.py          evalua (unos 12 min) y escribe paper/results.tex y por_rutina.csv
-    python paper/analisis/resultados.py --cache  reutiliza la evaluacion guardada en evaluacion_cpu.npz
-
-Mismos 32 robots aleatorios por coreografia para postura fija, PD (ML/pd.npy) y red (src/pi/policy.npz), y un robot ideal.
-Pruebas: McNemar por pares (rutina, robot), solo descriptivo; la inferencia toma la coreografia como unidad
-(Wilcoxon pareado e intervalo bootstrap del 95 % de la diferencia media), porque los robots de una rutina no son
-independientes entre si.
-"""
 import sys
 from pathlib import Path
 
@@ -23,7 +13,6 @@ CACHE = RUN / "evaluacion_cpu.npz"
 SLOTS = sorted(TRAIN + sorted(HELD_OUT))                 # Env ordena las coreografias; las filas siguen ese orden
 TEST = np.array([s in HELD_OUT for s in SLOTS])
 HARD = {"12": "Put down low", "18": "Long dribble", "28": "Ina Bauer L", "2A": "Ina Bauer R", "2D": "Balance on R"}
-# PD reajustado en cada coreografia sola (64 robots): 0 % en las cinco; paper/analisis/pd_rutina.py
 PD_OWN = {k: 0.0 for k in HARD}
 
 
@@ -46,7 +35,6 @@ def bootstrap(diff, n=20000, seed=0):
 
 
 def sci(p):
-    """p en LaTeX: 0.016 o 1.1\\times10^{-7}."""
     if p >= 1e-3:
         return f"{p:.2g}"
     m, e = f"{p:.1e}".split("e")

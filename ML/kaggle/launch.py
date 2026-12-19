@@ -1,10 +1,3 @@
-"""Sube el proyecto a Kaggle como dataset privado y lanza el entrenamiento (necesita la CLI de kaggle con sesion).
-
-    python ML/kaggle/launch.py --hours 3     sube y entrena en dos GPU T4 (Kaggle da 30 h de GPU por semana)
-    python ML/kaggle/launch.py --bench       solo mide la velocidad con 1 y 2 GPU y distintos numeros de robots
-    kaggle kernels logs -f <usuario>/plen2-gpu       registro en vivo
-    kaggle kernels output <usuario>/plen2-gpu -p ML/kaggle_out   descarga los resultados
-"""
 import argparse
 import hashlib
 import json
@@ -42,9 +35,9 @@ with tempfile.TemporaryDirectory() as tmp:
     if exists:
         kaggle("datasets", "version", "-p", ".", "-m", "codigo nuevo", cwd=data)
     else:
-        kaggle("datasets", "create", "-p", ".", cwd=data)     # privado por defecto
+        kaggle("datasets", "create", "-p", ".", cwd=data)
     print("dataset subido:", meta["id"])
-    for _ in range(60):                                        # Kaggle tarda unos minutos en procesarlo
+    for _ in range(60):
         if meta["id"] in kaggle("datasets", "list", "--mine", "-s", meta["title"]):
             break
         time.sleep(10)

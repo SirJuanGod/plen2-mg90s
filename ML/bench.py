@@ -1,7 +1,4 @@
-"""Pasos por segundo del entrenamiento y que lo frena, para elegir cuantos robots por GPU. No guarda nada.
-
-    torchrun --standalone --nproc_per_node=2 ML/bench.py --envs 8192
-"""
+"""torchrun --standalone --nproc_per_node=2 ML/bench.py --envs 8192"""
 import argparse
 import subprocess
 import time
@@ -17,7 +14,7 @@ ap.add_argument("--iterations", type=int, default=4)
 args = ap.parse_args()
 env, runner = make(args.envs, 0)
 
-spent = dict(entorno=0.0, fisica=0.0)                          # fisica: GPU y copias; el resto del entorno es numpy
+spent = dict(entorno=0.0, fisica=0.0)
 
 
 def timed(owner, name, key):
@@ -32,9 +29,9 @@ def timed(owner, name, key):
     setattr(owner, name, call)
 
 
-runner.learn(2)                                                # compila y reparte las caidas
+runner.learn(2)
 timed(env, "step", "entorno")
-if DEVICE != "cpu":                                            # mujoco.batch no deja sustituir sus metodos
+if DEVICE != "cpu":
     for name in ("step", "forward", "reset", "set_const"):
         timed(env.env.b, name, "fisica")
 gpu = None

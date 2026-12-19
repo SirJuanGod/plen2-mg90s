@@ -1,4 +1,3 @@
-"""Curriculo contra todo uniforme: mismas 56 coreografias y mismos 32 robots, McNemar pareado. Guarda CSV por coreografia."""
 import sys
 from pathlib import Path
 import numpy as np

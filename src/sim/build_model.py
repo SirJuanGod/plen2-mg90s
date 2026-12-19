@@ -1,10 +1,3 @@
-"""Ensambla los STL de PLEN2 (cabeza OLED y piezas para MG90S) en plen2.xml para MuJoCo.
-
-pip install mujoco numpy trimesh manifold3d
-
-Posiciones: medidas en los agujeros y pivotes de los propios STL. Sentido de giro y postura inicial: los del
-editor de movimientos oficial (plen-MotionEditor_Web). Robot: x = adelante, y = izquierda, z = arriba; mm y gramos.
-"""
 import importlib.util
 from pathlib import Path
 
@@ -24,34 +17,30 @@ def module(folder):
 
 backpack = module("stl-mochila")
 mg90s = backpack.mg90s
-A, H, R, W = mg90s.A, mg90s.H, mg90s.R, mg90s.W                # cuanto crecio cada hueco
+A, H, R, W = mg90s.A, mg90s.H, mg90s.R, mg90s.W
 
-# --- Servo: MG90S a 4.8 V ---
-TORQUE = 1.8 * 0.0981          # N m (1.8 kg cm)
-SPEED = np.radians(60) / 0.10  # rad/s (0.10 s/60 grados)
+TORQUE = 1.8 * 0.0981
+SPEED = np.radians(60) / 0.10
 SERVO_G = 13.4
 
-# --- Masas estimadas: PESE SU ROBOT y ajuste ---
-PLASTIC = 1.1e-3               # g/mm3: PLA casi macizo, porque las paredes son finas
-SHIELD_G, BATTERY_G, PI_G = 35, 109, 70   # shield FNK0050, portapilas con 2 x 18650, Pi 5 con disipador
+PLASTIC = 1.1e-3
+SHIELD_G, BATTERY_G, PI_G = 35, 109, 70
 OLED_G = 5
 
-# --- Ejes, en mm ---
-SH = np.array([0, 32.6 + H, -(27.2 - backpack.TORSO_TOP)])     # hombro: servo con el eje hacia el lado
-HIP = np.array([0, 20.8 + H, -(74.6 + H - backpack.TORSO_TOP)])  # cadera: servo con el eje hacia abajo
-TIP = 15.7 + H / 2             # punta del pivote delantero de brazos y cadera
+SH = np.array([0, 32.6 + H, -(27.2 - backpack.TORSO_TOP)])
+HIP = np.array([0, 20.8 + H, -(74.6 + H - backpack.TORSO_TOP)])
+TIP = 15.7 + H / 2
 ROLL = SH + [0, 13.6 + R, -5.5]
 ELBOW = ROLL - [0, 0, 36.7]
 THIGH = HIP + [0, -5, -14.6 - R]
-PITCH = np.array([TIP - 8.5, THIGH[1] - 8.5, THIGH[2] - 11.6 - 2 * W])   # y = punta del pivote interior
+PITCH = np.array([TIP - 8.5, THIGH[1] - 8.5, THIGH[2] - 11.6 - 2 * W])
 KNEE = PITCH + [-0.5, -0.9, -28 - W]
 ANKLE = KNEE + [0, 0, -28.8]
 FOOT = ANKLE + [8.5, 8.5, -11.6 - 2 * W]
-TILT = np.arcsin(0.199)        # los brazos salen 11.5 grados hacia fuera en reposo
+TILT = np.arcsin(0.199)
 
 
 def rot(code):
-    """'+z +x -y' -> matriz cuyas filas dicen que eje de la pieza apunta a x, y, z del robot."""
     R = np.zeros((3, 3))
     for row, c in enumerate(code.split()):
         R[row, "xyz".index(c[1])] = 1 if c[0] == "+" else -1
@@ -63,14 +52,12 @@ def flip(p):
     return np.array(p, float) * [1, -1, 1]
 
 
-# cuerpo: (padre, eje de giro para valores positivos, punto del eje). Lado izquierdo y derecho.
 LINKS = {
     "shoulder_pitch": ("torso", "y", SH), "shoulder_roll": ("shoulder_pitch", "-x", ROLL),
     "elbow_roll": ("shoulder_roll", "x", ELBOW),
     "thigh_yaw": ("torso", "z", HIP), "thigh_roll": ("thigh_yaw", "-x", THIGH), "thigh_pitch": ("thigh_roll", "y", PITCH),
     "knee_pitch": ("thigh_pitch", "y", KNEE), "foot_pitch": ("knee_pitch", "-y", ANKLE), "foot_roll": ("foot_pitch", "x", FOOT),
 }
-# pieza, orientacion, punto de la pieza, punto del robot donde va
 el = ELBOW[2]
 PARTS = {
     "left_shoulder_pitch": [("servo_bracket_shoulder_left", "+x -y -z", (0, 4, 0), SH)],
@@ -109,12 +96,11 @@ TORSO = [("body", "+y -z -x", (backpack.TORSO_TOP, 26.57, 38.36), (0, 0, 0)),
          ("chest", "-y +x +z", (32.74, 26.15, 32.23), (8.8 + W, 0, -27.3)),
          ("servo_spacer", "+y -z -x", (-15.7, .5, -27.3), (9.5, 0, -29.55)),
          *[(part, "+x +y +z", (0, 0, 0), (0, 0, 0)) for part in ("pack_base", "pack", "pack_flap", "strap")]]
-OLED_HEAD = {"head", "chin"}                                   # estas dos salen de stl-oled/
+OLED_HEAD = {"head", "chin"}
 BLACK = {"body", "servo_spacer", "elbow_back", "elbow_front", "shin"}
 
 
 def volume(mesh_file):
-    """Volumen de un STL binario (mm3)."""
     raw = mesh_file.read_bytes()
     tri = np.frombuffer(raw, np.dtype([("f", "<f4", 12), ("a", "<u2")]), offset=84)["f"].reshape(-1, 4, 3)[:, 1:]
     return abs(np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum() / 6)
@@ -163,7 +149,6 @@ def build():
             foot = part.startswith("foot")
             rgba = ([.15, .16, .18, 1] if part in BLACK else [.2, .4, .7, 1] if part in ("pack", "pack_base") else
                     [.95, .55, .15, 1] if foot or part in ("chin", "pack_flap", "strap") else [.93, .94, .96, 1])
-            # Choques: todo contra el suelo, y una pierna contra la otra. No hay choque brazo-cuerpo.
             leg = any(k in prefix for k in ("foot", "knee"))
             contype, conaff = (2, 5) if leg and prefix.startswith("left") else (4, 3) if leg else (0, 1)
             name = f"{prefix}/{part}"
@@ -192,7 +177,6 @@ def build():
                   inertia=mujoco.mjtMeshInertia.mjMESH_INERTIA_CONVEX)
     torso.add_geom(name="torso/strap_right", type=mujoco.mjtGeom.mjGEOM_MESH, meshname="strap_right", mass=.002,
                    rgba=[.95, .55, .15, 1], contype=0, conaffinity=0)
-    # La OLED, inclinada 13 grados como en stl-oled/build.py; los ojos son solo un ejemplo de imagen.
     c, sn = np.cos(np.radians(13)), np.sin(np.radians(13))
     screen = quat([[c, 0, -sn], [0, 1, 0], [sn, 0, c]])
     for name, pos, size, grams, rgba in (
@@ -215,14 +199,14 @@ def build():
             at = at if s > 0 else flip(at)
             vec = np.zeros(3)
             vec["xyz".index(axis[-1])] = -1 if axis[0] == "-" else 1
-            if axis[-1] == "y":                                 # los ejes laterales estan espejados
+            if axis[-1] == "y":
                 vec = -vec * s
             home = {"shoulder_roll": s * TILT, "elbow_roll": -s * TILT}.get(link, 0)
             q = np.array([np.cos(home / 2), np.sin(home / 2), 0, 0])
             body = bodies[parent].add_body(name=name, pos=(at - origins[parent]) / 1000, quat=q)
             bodies[link], origins[link] = body, at
             body.add_joint(name=name, type=mujoco.mjtJoint.mjJNT_HINGE, axis=vec, armature=1e-4,
-                           damping=TORQUE / SPEED)              # par-velocidad de un motor: sin carga llega a SPEED
+                           damping=TORQUE / SPEED)
             add_parts(body, at, PARTS[name], name)
             act = spec.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
             act.set_to_position(kp=3.0)
@@ -233,6 +217,6 @@ def build():
 if __name__ == "__main__":
     spec = build()
     model = spec.compile()
-    xml = spec.to_xml().replace(str(ASSETS), "../../assets")         # ruta relativa, para poder mover la carpeta
+    xml = spec.to_xml().replace(str(ASSETS), "../../assets")
     (HERE / "plen2.xml").write_text(xml, encoding="utf-8")
     print(f"plen2.xml: {model.nu} servos, {model.body_mass.sum() * 1000:.0f} g")

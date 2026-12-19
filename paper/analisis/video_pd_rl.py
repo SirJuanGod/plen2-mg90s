@@ -1,10 +1,3 @@
-"""Video lado a lado: el mismo robot defectuoso con el PD optimizado (izquierda) y con la red residual (derecha).
-
-    MUJOCO_GL=egl python paper/analisis/video_pd_rl.py 12 18 28 2A 2D
-
-Usa los mismos 32 robots aleatorios que la evaluacion (semilla 123) y elige, para cada coreografia, el primero
-que se cae con el PD y termina de pie con la red. Guarda assets/video/pd_vs_rl.mp4.
-"""
 import sys
 from pathlib import Path
 
@@ -22,7 +15,6 @@ ROBOTS, SEED, SIZE = 32, 123, (480, 400)
 
 
 def rollout(controller, slot):
-    """Igual que evaluate.run con una coreografia: modelo, qpos de cada paso, quien acabo de pie y paso de la caida."""
     env = Env(ROBOTS, [slot], seed=SEED, realism=RANDOM, random_start=False, warp=False)
     env.reset(np.arange(ROBOTS), slots=np.zeros(ROBOTS, int))
     alive, frames, fall = np.ones(ROBOTS, bool), [], np.full(ROBOTS, 10 ** 9)
@@ -63,7 +55,7 @@ def main(slots):
                 mujoco.mj_forward(model, data)
                 renderer.update_scene(data, cam)
                 return renderer.render()
-            steps = list(range(0, len(q_pd), 2)) + [len(q_pd) - 1] * 25      # 50 Hz -> 25 fps, y 1 s quieto al final
+            steps = list(range(0, len(q_pd), 2)) + [len(q_pd) - 1] * 25
             # shortcut: en este entorno solo chocan las suelas, asi que un robot caido atraviesa el suelo;
             # el lado del PD se congela en el ultimo instante (hasta la caida) con el torso a mas de 6 cm del suelo
             above = np.flatnonzero(q_pd[: min(fall[i] + 10, len(q_pd)), i, 2] > 0.06)

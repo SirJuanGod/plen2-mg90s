@@ -1,8 +1,7 @@
-"""Entrena con PPO (rsl_rl) la red que corrige las coreografias. Con GPU NVIDIA la fisica va en MuJoCo Warp.
-
+"""
     python ML/train.py --hours 1              guarda la mejor en src/pi/policy.npz
     python ML/train.py --hours 1 --resume     sigue desde ML/runs/<name>/last.pt
-    torchrun --standalone --nproc_per_node=2 ML/train.py --hours 1      dos GPU, con --envs robots en cada una
+    torchrun --standalone --nproc_per_node=2 ML/train.py --hours 1
 """
 import argparse
 import csv
@@ -21,15 +20,14 @@ from env import ROOT, WEIGHTS, Env, pi
 from evaluate import TRAIN, run
 
 RUNS = Path(__file__).parent / "runs"
-RANK, WORLD = int(os.environ.get("LOCAL_RANK", 0)), int(os.environ.get("WORLD_SIZE", 1))      # torchrun: un proceso por GPU
+RANK, WORLD = int(os.environ.get("LOCAL_RANK", 0)), int(os.environ.get("WORLD_SIZE", 1))
 DEVICE = f"cuda:{RANK}" if torch.cuda.is_available() else "cpu"
 
 
 def mirror_tables(joints):
-    """Permutacion y signo que convierten una observacion en la del robot visto en un espejo."""
     def block(names):
         other = [names.index(j.replace("left", "@").replace("right", "left").replace("@", "right")) for j in names]
-        return np.array(other), -np.ones(len(names))           # en PLEN2 el lado contrario lleva el signo cambiado
+        return np.array(other), -np.ones(len(names))
 
     def join(parts):
         perm, sign, at = [], [], 0
@@ -41,7 +39,7 @@ def mirror_tables(joints):
 
     vector, spin = ([0, 1, 2], [1, -1, 1]), ([0, 1, 2], [-1, 1, -1])
     fix, body = block(pi.CORRECTED), block(joints)
-    plain = (body[0], np.ones(len(joints)))                    # magnitudes sin signo: velocidad, par...
+    plain = (body[0], np.ones(len(joints)))
     actor = join([vector, spin] * pi.HISTORY + [fix] * pi.HISTORY + [body] * len(pi.PREVIEW) + [vector])
     extra = join([vector, vector, spin, ([0, 1], [1, -1]), ([1, 0], [1, 1]), body, ([0, 1], [1, 1]), plain, plain,
                   ([0], [1]), vector, ([0], [1]), body, ([0], [1])])
@@ -49,7 +47,6 @@ def mirror_tables(joints):
 
 
 class PlenEnv(VecEnv):
-    """Env (numpy, igual que la Raspberry) como lo espera rsl_rl: tensores en DEVICE y reinicio automatico."""
 
     def __init__(self, n, seed):
         self.env = e = Env(n, TRAIN, seed=seed)
@@ -58,13 +55,12 @@ class PlenEnv(VecEnv):
         self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=DEVICE)
         self.tables = [(torch.as_tensor(p, device=DEVICE), torch.as_tensor(s, dtype=torch.float32, device=DEVICE))
                        for p, s in mirror_tables(e.joints)]
-        # La primera GPU practica todas las coreografias por igual; la segunda, las que peor salen (con una GPU, a medias)
         e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1
-        self.quality = np.full(len(e.slots), 0.5)              # 0 = siempre se cae, 1 = entera y con la postura exacta
-        self.seen = np.zeros((2, len(e.slots)))                # suma de calidades y numero de intentos desde la ultima cuenta
-        self.posture = np.zeros((2, n))                        # suma de postura y pasos del intento en curso
+        self.quality = np.full(len(e.slots), 0.5)
+        self.seen = np.zeros((2, len(e.slots)))
+        self.posture = np.zeros((2, n))
         self.totals = dict(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
-        e.step(np.zeros((n, self.num_actions)))                # rellena las medidas que usa el critico
+        e.step(np.zeros((n, self.num_actions)))
 
     def tensor(self, x):
         return torch.as_tensor(x, dtype=torch.float32, device=DEVICE)
@@ -92,7 +88,6 @@ class PlenEnv(VecEnv):
         return self.get_observations(), self.tensor(reward / 5), torch.as_tensor(ended, device=DEVICE), {"time_outs": self.tensor(over)}
 
     def level(self):
-        """Junta lo visto en todas las GPU y reparte los robots de refuerzo segun lo que le falta a cada coreografia."""
         seen = torch.as_tensor(self.seen, dtype=torch.float32, device=DEVICE)
         if WORLD > 1:
             torch.distributed.all_reduce(seen)
@@ -103,7 +98,6 @@ class PlenEnv(VecEnv):
 
 
 def odds(quality, most=0.10):
-    """Mas robots cuanto mas lejos de las mejores, sin que una imposible se lleve mas de "most" del refuerzo."""
     p = np.clip(np.percentile(quality, 90) - quality, 0.01, None)
     for _ in range(50):
         p = np.minimum(p / p.sum(), most)
@@ -111,7 +105,6 @@ def odds(quality, most=0.10):
 
 
 def mirror(env, obs=None, actions=None):
-    """Cada muestra se usa tambien vista en el espejo (rsl_rl la anade a cada minilote)."""
     (pa, sa), (pc, sc), (pf, sf) = env.tables
     if obs is not None:
         flipped = TensorDict({"policy": obs["policy"][:, pa] * sa, "privileged": obs["privileged"][:, pc] * sc},
@@ -133,7 +126,6 @@ CONFIG = dict(
 
 
 def export(runner, path):
-    """La media de la accion en el formato de pi/policy.py (lo que corre en la Raspberry)."""
     actor = runner.alg.get_policy()
     norm = actor.obs_normalizer
     linear = [layer for layer in actor.mlp if isinstance(layer, nn.Linear)]
@@ -147,7 +139,6 @@ class TimeUp(Exception):
 
 
 def make(envs, seed):
-    """Entorno y entrenador de este proceso. Cada GPU simula robots distintos; rsl_rl promedia los gradientes."""
     if DEVICE != "cpu":
         import warp as wp
         wp.set_device(DEVICE)
@@ -192,7 +183,7 @@ def main():
         if it % 100 == 99:
             export(runner, out / "last.npz")
             runner.save(str(out / "last.pt"))
-            state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 12, seed=777)[0].mean())  # la tarea elige, no la recompensa
+            state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 12, seed=777)[0].mean())
             if state["valid"] > state["best"]:
                 state["best"] = state["valid"]
                 export(runner, out / "best.npz")
@@ -221,7 +212,7 @@ def main():
         return
     export(runner, out / "last.npz")
     runner.save(str(out / "last.pt"))
-    if not (out / "best.npz").exists():                        # corrida mas corta que una validacion
+    if not (out / "best.npz").exists():
         export(runner, out / "best.npz")
     (ROOT / "src" / "pi" / "policy.npz").write_bytes((out / "best.npz").read_bytes())
 

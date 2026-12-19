@@ -1,23 +1,3 @@
-"""Mueve PLEN2 con una Raspberry Pi 5 y la shield Freenove FNK0050 (16 servos) + 2 servos en su conector de sonar.
-
-    python plen.py                        lista las coreografias
-    python plen.py center                 servos en posicion neutra, para montar las piezas
-    python plen.py test left_elbow_roll   mueve un servo 15 grados a cada lado
-    python plen.py trim left_elbow_roll 3 corrige la posicion neutra de un servo, en grados (se guarda)
-    python plen.py stand                  de pie, con la postura que compensa el peso de la espalda
-    python plen.py 26                     reproduce la coreografia 26
-    python plen.py relax                  suelta los servos
-    python plen.py check                  revisa todas las coreografias sin mover nada (funciona en cualquier PC)
-
-La OLED de la cabeza (src/pi/face.py) muestra ojos que reaccionan: segun la coreografia, mirando hacia donde se
-inclina, preocupados si el IMU nota mucha inclinacion y mareados si se cae. Sin OLED o sin IMU todo sigue funcionando.
-
-Preparacion, una sola vez: active I2C con raspi-config, anada a /boot/firmware/config.txt y reinicie:
-    dtparam=i2c_arm_baudrate=400000
-    dtoverlay=pwm-pio,gpio=27
-    dtoverlay=pwm-pio,gpio=22
-Ejecute con sudo (los pines 27 y 22 se manejan desde /sys/class/pwm).
-"""
 import atexit
 import json
 import math
@@ -28,27 +8,22 @@ from pathlib import Path
 HERE = Path(__file__).parent
 TRIMS = HERE / "trims.json"
 
-# --- Que servo va en cada puerto, de arriba abajo, en el mismo orden que las ranuras del peine de la mochila ---
 ORDER = ["shoulder_roll", "elbow_roll", "thigh_yaw", "thigh_roll", "thigh_pitch", "knee_pitch", "foot_pitch", "foot_roll"]
-# La fila de la derecha del robot tiene el puerto 7 arriba y el 0 abajo; la de la izquierda, el 8 arriba y el 15 abajo.
 CHANNEL = {f"right_{j}": 7 - i for i, j in enumerate(ORDER)} | {f"left_{j}": 8 + i for i, j in enumerate(ORDER)}
-GPIO = {"left_shoulder_pitch": 27, "right_shoulder_pitch": 22} # TRIG y ECHO del conector SONAR
+GPIO = {"left_shoulder_pitch": 27, "right_shoulder_pitch": 22}
 JOINTS = [*CHANNEL, *GPIO]
 
-# --- Servo MG90S: compruebelo con "test"; si gira al reves o no llega a 15 grados, cambie esto ---
+# Calibracion del servo: ver README.md.
 US_PER_DEG = 10.5
-DIRECTION = -1                 # en PLEN2, angulo positivo = pulso mas corto
-LIMIT = 88                     # grados a cada lado del centro del servo
-# Centro del recorrido de cada articulacion (lado izquierdo; el derecho es simetrico), para que quepa en el servo.
+DIRECTION = -1
+LIMIT = 88
 HOME = {"shoulder_roll": 45, "thigh_pitch": -15, "knee_pitch": 47, "foot_pitch": 30}
 
-# --- Postura y ritmo que mejor funcionan en la simulacion con la Pi y la shield en la mochila ---
-LEAN = {"thigh_pitch": -3, "foot_pitch": -15, "shoulder_roll": -12}   # lado izquierdo; el derecho es simetrico
+LEAN = {"thigh_pitch": -3, "foot_pitch": -15, "shoulder_roll": -12}
 SLOW = 1.5
-STEP_MS = 32                   # igual que el firmware original (Motion.h)
-LOOPS = 3                      # vueltas de las coreografias de bucle infinito
-MIRROR = {"48": "47", "50": "4F"}                              # girar a la derecha = girar a la izquierda en espejo; el original se cae
-# En la simulacion se cae, o un brazo o una pierna golpea la mochila. Solo con --force.
+STEP_MS = 32
+LOOPS = 3
+MIRROR = {"48": "47", "50": "4F"}
 UNSAFE = set("05 0C 0E 11 12 15 17 18 19 1A 1C 28 2A 2B 2D 2E 30 4E 58 59".split())
 
 
@@ -63,7 +38,6 @@ def mirrored(table, joint):
 
 
 def targets(path, joints=JOINTS):
-    """Angulos en grados cada 32 ms, interpolados como MotionController.cpp, con la postura ya corregida."""
     source = MIRROR.get(path.name[:2])
     motion = json.loads((motions()[source] if source else path).read_text(encoding="utf-8-sig"))
     frames = [(f["transition_time_ms"], {o["device"]: o["value"] / 10 for o in f["outputs"]}) for f in motion["frames"]]
@@ -89,25 +63,23 @@ def targets(path, joints=JOINTS):
 
 
 def pulse(joint, angle, trims):
-    """Pulso en microsegundos para un angulo de la articulacion."""
     servo = angle + mirrored(HOME, joint) + trims.get(joint, 0)
     return 1500 + DIRECTION * US_PER_DEG * max(-LIMIT, min(LIMIT, servo))
 
 
 class Robot:
-    """PCA9685 de la shield (I2C 0x40) y los dos PWM de la Pi 5."""
 
     def __init__(self):
         import smbus
         self.bus = smbus.SMBus(1)
-        self.bus.write_byte_data(0x40, 0x00, 0x30)             # dormido, para poder cambiar la frecuencia
-        self.bus.write_byte_data(0x40, 0xFE, 121)              # 50 Hz
-        self.bus.write_byte_data(0x40, 0x00, 0x20)             # despierto, escritura en bloque
+        self.bus.write_byte_data(0x40, 0x00, 0x30)
+        self.bus.write_byte_data(0x40, 0xFE, 121)
+        self.bus.write_byte_data(0x40, 0x00, 0x20)
         time.sleep(0.005)
         self.pwm = {joint: self.find_pwm(gpio) for joint, gpio in GPIO.items()}
         self.trims = json.loads(TRIMS.read_text()) if TRIMS.exists() else {}
         self.face = self.tilt = None
-        try:                                                   # la OLED y el IMU son opcionales
+        try:
             import face
             self.face = face.Face()                            # su propio SMBus: compartir uno entre hilos mezcla direcciones
             atexit.register(self.face.close)
@@ -166,7 +138,7 @@ class Robot:
             self.pose(angles)
             if self.face:
                 self.face.look(*face.gaze_from(angles, JOINTS))
-                if i % 4 == 0:                                 # el IMU cada 4 pasos: no hace falta mas para la cara
+                if i % 4 == 0:
                     face.react(self.face, self.tilt, mood)
         self.feel("happy")
         time.sleep(1.5)
@@ -221,7 +193,7 @@ def main(args):
     elif command == "relax":
         robot.relax()
     else:
-        robot.feel("surprised", (1 if args[1].startswith("left") else -1, 0.5))   # mira hacia el servo que se mueve
+        robot.feel("surprised", (1 if args[1].startswith("left") else -1, 0.5))
         for angle in (0, 15, -15, 0):
             robot.move(args[1], angle)
             time.sleep(0.8)

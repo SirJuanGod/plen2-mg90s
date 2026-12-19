@@ -1,4 +1,3 @@
-"""Ablacion del curriculo (todo uniforme) en Kaggle (GPU T4): igual que run.py, pero sin reparto enfocado."""
 import hashlib
 import os
 import shutil
@@ -11,7 +10,6 @@ work = Path("/kaggle/working/PLEN2")
 code = next(Path("/kaggle/input").rglob("PLEN2.bin"))
 assert hashlib.sha256(code.read_bytes()).hexdigest() == SHA, "Kaggle monto una version vieja del proyecto: vuelva a lanzar"
 shutil.unpack_archive(code, work, "zip")
-# las dos GPU practican todas las coreografias por igual
 train = work / "ML" / "train.py"
 old = "e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1"
 assert old in train.read_text()
@@ -25,7 +23,7 @@ if BENCH:
     for gpus, envs in ((1, 4096), (2, 4096), (2, 8192), (2, 16384), (2, 32768)):
         done = subprocess.run([sys.executable, "-u", *on(gpus, "ML/bench.py", "--envs", str(envs))], cwd=work)
         if done.returncode:
-            print(f"BENCH {gpus} x {envs}: fallo", flush=True)  # sin memoria, por ejemplo
+            print(f"BENCH {gpus} x {envs}: fallo", flush=True)
     shutil.rmtree(work)
     sys.exit()
 run("ML/evaluate.py", "--check")
@@ -35,5 +33,5 @@ with open("/kaggle/working/evaluacion.txt", "w") as out:
 print(open("/kaggle/working/evaluacion.txt").read())
 for f in ("src/pi/policy.npz", "ML/runs/base/log.csv", "ML/runs/base/last.pt", "ML/runs/base/best.npz", "ML/runs/base/calidad.csv"):
     shutil.copy(work / f, "/kaggle/working/")
-shutil.rmtree(work)                                            # solo quedan los resultados como salida
+shutil.rmtree(work)
 
