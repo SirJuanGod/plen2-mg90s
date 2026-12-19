@@ -14,6 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "pi"))
+import policy as pi                                            # noqa: E402
 from plen import STEP_MS, UNSAFE, motions, targets             # noqa: E402  (el mismo codigo que mueve el robot)
 
 SETTLE = 0.6
@@ -24,6 +25,17 @@ class Player:
         self.model = mujoco.MjModel.from_xml_path(str(HERE / "plen2.xml"))
         self.data = mujoco.MjData(self.model)
         self.joints = [self.model.actuator(i).name for i in range(self.model.nu)]
+        self.tilt = pi.Tilt(1)
+
+    def imu(self):
+        """Giroscopio y acelerometro del sitio imu, en ejes del robot, como en ML/env.py sin ruido."""
+        d = self.data
+        gyro, accel = np.clip(d.sensor("gyro").data, -8.7, 8.7), np.clip(d.sensor("accel").data, -39, 39)
+        return gyro @ pi.SENSOR_TO_ROBOT.T, accel @ pi.SENSOR_TO_ROBOT.T
+
+    def up(self):
+        """Arriba estimado por el filtro, llevado a ejes del mundo."""
+        return self.data.body("torso").xmat.reshape(3, 3) @ self.tilt.up[0]
 
     def run(self, path, on_step=lambda: True):
         m, d = self.model, self.data
@@ -32,12 +44,19 @@ class Player:
             lean = np.radians(45 if "Down" in path.name else -45)
             d.joint("root").qpos[:] = [0, 0, .06, np.cos(lean), 0, np.sin(lean), 0]
         goals = np.radians(targets(path, self.joints))
+        mujoco.mj_forward(m, d)
+        self.tilt.reset([0], d.body("torso").xmat.reshape(3, 3)[2][None] * pi.G)   # como ML/env.py: al empezar cae
+        next_imu = 0.0
         start, tilt, error, saturated, steps = None, 0.0, 0.0, 0, 0
         end = SETTLE + len(goals) * STEP_MS / 1000 + SETTLE
         while d.time < end:
             i = np.clip(int((d.time - SETTLE) * 1000 / STEP_MS), 0, len(goals) - 1)
             d.ctrl[:] = goals[i]
             mujoco.mj_step(m, d)
+            if d.time >= next_imu:
+                gyro, accel = self.imu()
+                self.tilt.update(gyro[None], accel[None])
+                next_imu += pi.DT
             if d.time >= SETTLE:
                 if start is None:
                     start = d.body("torso").xpos.copy()
@@ -51,6 +70,18 @@ class Player:
         torso = d.body("torso")
         return dict(tilt=tilt, fell=torso.xmat[8] < 0.5, error=error, saturated=100 * saturated / max(steps, 1),
                     moved=(torso.xpos - start)[:2] * 1000 if start is not None else np.zeros(2), seconds=d.time)
+
+
+def arrows(player, scene):
+    """Flecha roja: eje Z del MPU6050 montado. Flecha verde: arriba tras la conversion de ejes y el filtro."""
+    site = player.data.site("imu")
+    for direction, rgba in ((site.xmat.reshape(3, 3)[:, 2], (1, .15, .1, 1)), (player.up(), (.1, .85, .2, 1))):
+        if scene.ngeom >= scene.maxgeom:
+            return
+        geom = scene.geoms[scene.ngeom]
+        mujoco.mjv_initGeom(geom, mujoco.mjtGeom.mjGEOM_ARROW, np.zeros(3), np.zeros(3), np.zeros(9), np.array(rgba, np.float32))
+        mujoco.mjv_connector(geom, mujoco.mjtGeom.mjGEOM_ARROW, .007, site.xpos, site.xpos + .2 * direction)
+        scene.ngeom += 1
 
 
 def bump(player, path):
@@ -78,6 +109,8 @@ def check(player):
         assert np.isfinite(player.data.qpos).all(), path.name
         if r["fell"] or hit > 2:
             unsafe.add(path.name[:2])
+        else:
+            assert player.up()[2] > np.cos(np.radians(10)), f"{path.name}: el filtro del IMU no encuentra la vertical"
         print(f"{path.stem:28}{r['seconds']:6.1f}{r['tilt']:8.0f}o{r['error']:7.0f}o{r['saturated']:8.0f}%"
               f"{r['moved'][0]:7.0f}mm{r['moved'][1]:5.0f}mm{'   SE CAE' if r['fell'] else ''}"
               f"{f'   golpea la mochila ({hit:.0f} mm)' if hit > 2 else ''}")
@@ -89,10 +122,14 @@ def check(player):
 def video(player, path, file):
     import imageio
     fps = 30
+    cam = mujoco.MjvCamera()
+    cam.type, cam.trackbodyid = mujoco.mjtCamera.mjCAMERA_TRACKING, player.model.body("torso").id
+    cam.distance, cam.azimuth, cam.elevation = .75, 140, -15
     with mujoco.Renderer(player.model, 720, 960) as renderer, imageio.get_writer(file, fps=fps) as out:
         def frame():
             if player.data.time * fps >= frame.n:
-                renderer.update_scene(player.data, "front")
+                renderer.update_scene(player.data, cam)
+                arrows(player, renderer.scene)
                 out.append_data(renderer.render())
                 frame.n += 1
             return True
@@ -111,6 +148,8 @@ def view(player, path):
 
             def sync():
                 if player.data.time * 60 >= sync.n:
+                    viewer.user_scn.ngeom = 0
+                    arrows(player, viewer.user_scn)
                     viewer.sync()
                     sync.n += 1
                     time.sleep(max(0, player.data.time - (time.perf_counter() - begin)))

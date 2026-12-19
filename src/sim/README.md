@@ -20,6 +20,17 @@ python play.py 26 --video x.mp4    # video; sin pantalla: MUJOCO_GL=egl
 python play.py --check             # detecta caídas y choques con la mochila en todas las coreografías
 ```
 
+## :compass: Flechas del IMU
+
+El visor y los videos de `play.py` dibujan dos flechas con origen en el IMU:
+
+| Flecha | Dirección |
+|---|---|
+| :red_circle: Roja | Eje Z del MPU6050 tal como está montado en la shield (apunta hacia atrás del robot) |
+| :green_circle: Verde | Vertical estimada por `src/pi/policy.py`: lectura del giroscopio y el acelerómetro, conversión con `SENSOR_TO_ROBOT` y filtro `Tilt` a 50 Hz |
+
+Con la conversión y el filtro correctos, la flecha verde apunta hacia arriba aunque el robot se incline. `play.py --check` lo verifica en cada coreografía que termina de pie (tolerancia de 10°). Ejemplo: [`assets/video/imu_flechas.mp4`](../../assets/video/imu_flechas.mp4).
+
 ## :triangular_ruler: Convenciones
 
 | Elemento | Convención |
