@@ -1,95 +1,131 @@
-# src/pi: programa de la Raspberry Pi 5
+# :computer: src/pi: programa de la Raspberry Pi 5
 
-[← README principal](../../README.md)
+[:arrow_left: Volver al README principal](../../README.md)
 
-| Archivo | Qué hace |
+| Archivo | Función |
 |---|---|
-| `plen.py` | Mueve el robot: lista y reproduce coreografías, centra, prueba y calibra servos. |
-| `policy.py` | Observaciones, filtro de inclinación y red. El mismo código corre en la Pi y en la simulación (`ML/`). |
+| `plen.py` | Reproduce coreografías; centra, prueba y calibra servos. |
+| `policy.py` | Observaciones, estimación de inclinación y red de corrección. El mismo código se ejecuta en la Pi y en la simulación. |
 | `policy.npz` | Pesos de la red entrenada. |
-| `face.py` | Ojos de la OLED. |
-| `test_face.py` | Prueba `plen.py` + `face.py` sin hardware. |
+| `face.py` | Ojos animados en la pantalla OLED. |
+| `test_face.py` | Prueba de `plen.py` y `face.py` con un bus I2C simulado. |
 
-## Preparación (una sola vez)
+## :wrench: Configuración inicial
 
-Activa I2C con `raspi-config`, añade a `/boot/firmware/config.txt` y reinicia:
+Activar I2C con `raspi-config`, añadir estas líneas a `/boot/firmware/config.txt` y reiniciar:
 
-```
+```ini
 dtparam=i2c_arm_baudrate=400000
 dtoverlay=pwm-pio,gpio=27
 dtoverlay=pwm-pio,gpio=22
 ```
 
-Ejecuta con `sudo`: los pines 27 y 22 se manejan desde `/sys/class/pwm`.
+Los programas se ejecutan con `sudo`, porque los pines 27 y 22 se controlan desde `/sys/class/pwm`.
 
-## plen.py
+## :joystick: Comandos
 
 ```bash
 python plen.py                        # lista las coreografías
-python plen.py center                 # servos en posición neutra, para montar las piezas
-python plen.py test left_elbow_roll   # mueve un servo 15° a cada lado
-python plen.py trim left_elbow_roll 3 # corrige el cero de un servo, en grados (se guarda en trims.json)
-python plen.py stand                  # de pie, con la postura que compensa el peso de la mochila
+python plen.py center                 # servos en posición neutra, para el montaje
+python plen.py test left_elbow_roll   # mueve un servo ±15°
+python plen.py trim left_elbow_roll 3 # corrige el cero de un servo, en grados (trims.json)
+python plen.py stand                  # postura de pie compensada por el peso de la mochila
 python plen.py 26                     # reproduce la coreografía 26
-python plen.py relax                  # suelta los servos
-python plen.py check                  # revisa todas las coreografías sin mover nada (en cualquier PC)
+python plen.py relax                  # libera los servos
+python plen.py check                  # revisa las coreografías sin hardware
+python face.py demo                   # recorre las expresiones de la pantalla
+python face.py preview                # genera assets/img/face_preview.png sin hardware
 ```
 
-**Cableado.** Los 16 canales de la shield FNK0050 (PCA9685, I2C `0x40`) siguen el orden de las ranuras del peine de la mochila, de arriba abajo: `shoulder_roll, elbow_roll, thigh_yaw, thigh_roll, thigh_pitch, knee_pitch, foot_pitch, foot_roll`. La fila de la derecha del robot va del puerto 7 (arriba) al 0; la de la izquierda, del 8 (arriba) al 15. Los dos `shoulder_pitch` van al conector SONAR: TRIG (GPIO 27) a la izquierda y ECHO (GPIO 22) a la derecha. Mapa de cables: [`assets/stl-mochila/cables.png`](../../assets/stl-mochila/cables.png).
+## :electric_plug: Cableado
 
-**Calibración del MG90S.** Compruébala con `test`. Si un servo gira al revés o no llega a 15°, cambia estas constantes:
+```mermaid
+flowchart TB
+    subgraph SH["Shield FNK0050 (PCA9685, I2C 0x40)"]
+        R["Puertos 7 → 0<br/>lado derecho, de arriba abajo"]
+        L["Puertos 8 → 15<br/>lado izquierdo, de arriba abajo"]
+    end
+    subgraph SONAR["Conector SONAR"]
+        T["TRIG · GPIO 27<br/>left_shoulder_pitch"]
+        E["ECHO · GPIO 22<br/>right_shoulder_pitch"]
+    end
+```
+
+En cada lado, los puertos siguen el orden de las ranuras del peine de la mochila, de arriba abajo:
+
+| Posición | Articulación |
+|---|---|
+| 1 | `shoulder_roll` |
+| 2 | `elbow_roll` |
+| 3 | `thigh_yaw` |
+| 4 | `thigh_roll` |
+| 5 | `thigh_pitch` |
+| 6 | `knee_pitch` |
+| 7 | `foot_pitch` |
+| 8 | `foot_roll` |
+
+Mapa de cables: [`assets/stl-mochila/cables.png`](../../assets/stl-mochila/cables.png).
+
+## :straight_ruler: Calibración del servo
+
+La calibración se verifica con `test`. Si un servo gira en sentido contrario o no alcanza los 15°, se ajustan estas constantes de `plen.py`:
 
 | Constante | Valor | Significado |
 |---|---|---|
-| `US_PER_DEG` | 10.5 | microsegundos de pulso por grado |
-| `DIRECTION` | -1 | en PLEN2, ángulo positivo = pulso más corto |
-| `LIMIT` | 88 | grados a cada lado del centro del servo |
-| `HOME` | dict | centro del recorrido de cada articulación (lado izquierdo; el derecho es simétrico), para que quepa en el servo |
+| `US_PER_DEG` | `10.5` | Microsegundos de pulso por grado |
+| `DIRECTION` | `-1` | En PLEN2, un ángulo positivo corresponde a un pulso más corto |
+| `LIMIT` | `88` | Grados máximos a cada lado del centro del servo |
+| `HOME` | `dict` | Centro del recorrido de cada articulación (lado izquierdo; el derecho es simétrico) |
 
-**Postura y ritmo** (los que mejor funcionan en la simulación con la Pi y la shield en la mochila):
-- `LEAN` es el lado izquierdo; el derecho es simétrico.
-- `STEP_MS = 32`, igual que el firmware original (`Motion.h`).
-- `LOOPS = 3` vueltas para las coreografías de bucle infinito.
-- `MIRROR`: girar a la derecha se hace como el giro a la izquierda en espejo, porque el original se cae.
-- `UNSAFE`: en la simulación se caen, o un brazo o una pierna golpea la mochila. Solo se ejecutan con `--force`.
-
-`targets()` interpola cada 32 ms como `MotionController.cpp` del firmware, con la postura ya corregida.
-
-**Arranque del PCA9685:** se duerme para poder cambiar la frecuencia, se fija a 50 Hz (prescaler 121) y se despierta con escritura en bloque. Los servos se mueven de uno en uno al adoptar una postura, para no pedir toda la corriente a la vez.
-
-## face.py: ojos en la OLED
-
-Pantalla de 0.96" (SSD1306, 128×64, I2C `0x3C`) en el mismo bus que la shield: SDA = GPIO2, SCL = GPIO3, 3.3 V y GND. **El orden de los 4 pines cambia según el vendedor** (GND-VCC-SCL-SDA o VCC-GND-SCL-SDA): léelo en la placa antes de conectar.
-
-```bash
-python face.py demo       # recorre todas las expresiones en la pantalla
-python face.py preview    # guarda assets/img/face_preview.png (en cualquier PC)
-```
-
-- **Expresión:** sale de palabras del nombre de la coreografía (`BY_NAME`); manda la primera que coincide. Las que no coinciden (caminar, cajas, pasos) ponen `focused`.
-- **Mirada:** sale de lo que mandan las caderas (signos medidos en el simulador). Con los pies apoyados, `roll izq + roll der > 0` inclina el torso a la izquierda del robot, que en la pantalla es la derecha. `pitch izq − pitch der > 0` lo inclina hacia delante, como en una reverencia, y entonces mira abajo.
-- **IMU (MPU6050, `0x68`, solo acelerómetro):** cara preocupada a más de 25° y mareada a más de 50° (caído). Se lee cada 4 pasos, que basta para la cara. Si la OLED o el IMU no están, el robot funciona igual.
-- **Parámetros de las expresiones:** `open` es la apertura del ojo; `brow` es el párpado inclinado (+ decidido, − preocupado); `smile` dibuja un arco ^.
-- **Hilo propio a `FPS = 12`:** una pantalla entera ocupa unos 23 ms del bus I2C que comparten los servos, así que solo se envían las filas de 8 píxeles que cambiaron, en trozos de 32 bytes (el límite de smbus).
-- **Al cerrar** deja dibujada la última expresión; la pantalla la conserva sin el programa.
-- `ROTATE = True` si la pantalla queda al revés en la cabeza.
-
-## policy.py
-
-- **IMU (MPU6050) en la shield, dentro de la mochila:** X del sensor = izquierda del robot, Y = abajo, Z = atrás. De pie y quieto, el sensor lee Y = −1 g.
-- **Inclinación:** el giroscopio se corrige poco a poco con el acelerómetro; en golpes y sacudidas manda el giroscopio.
-- `DT = 0.02` s (50 Hz, como los pulsos de los servos). Todo funciona por lotes `(robots, ...)`; en el robot real, `robots = 1`.
-
-Cambiar cualquiera de estas constantes obliga a **reentrenar la red**:
+Parámetros de postura y ritmo:
 
 | Constante | Significado |
 |---|---|
-| `LEGS`, `MAX_FIX` | articulaciones que corrige la red y su corrección máxima en grados; los brazos no se tocan |
-| `STOPS` | grados (pierna izquierda) donde chocan las piezas impresas, con 1–2° de margen; la derecha lleva el signo cambiado |
-| `SMOOTH = 0.5` | filtro de la acción (0 = sin filtro) |
-| `PREVIEW = (0, 5, 12)` | pasos de coreografía que ve la red: ahora, +0.1 s y +0.24 s |
-| `HISTORY = 6` | pasos de IMU y acciones que recuerda (0.12 s) |
+| `LEAN` | Inclinación que compensa el peso de la mochila (lado izquierdo; el derecho es simétrico) |
+| `STEP_MS = 32` | Intervalo entre fotogramas, igual que el firmware original |
+| `LOOPS = 3` | Repeticiones de las coreografías de bucle infinito |
+| `MIRROR` | Giros a la derecha ejecutados como el giro a la izquierda en espejo |
+| `UNSAFE` | Coreografías que en simulación caen o golpean la mochila; requieren `--force` |
 
-## test_face.py
+El PCA9685 se configura a 50 Hz. Al adoptar una postura, los servos se mueven de uno en uno para limitar el pico de corriente.
 
-Sustituye `smbus` por uno falso que registra a qué dirección escribe cada hilo. Comprueba tres cosas: que el hilo del robot solo habla con `0x40` y `0x68` y el de la cara solo con `0x3C`; que la expresión cambia con la coreografía; y que la cara pasa a preocupada o mareada al inclinar el IMU.
+## :eyes: Pantalla OLED
+
+Módulo de 0.96" con controlador SSD1306 (128 × 64, I2C `0x3C`), conectado al mismo bus que la shield: SDA en GPIO2, SCL en GPIO3, 3.3 V y GND.
+
+```mermaid
+sequenceDiagram
+    participant M as Hilo principal (plen.py)
+    participant F as Hilo de la cara (face.py)
+    participant B as Bus I2C
+    M->>B: servos (0x40), cada 32 ms
+    M->>B: IMU (0x68), cada 4 pasos
+    M-->>F: expresión y dirección de la mirada
+    loop 12 cuadros por segundo
+        F->>B: filas modificadas de la pantalla (0x3C)
+    end
+```
+
+| Entrada | Reacción |
+|---|---|
+| Nombre de la coreografía | Expresión: feliz al bailar, concentrada al caminar, decidida al patear |
+| Inclinación ordenada por las caderas | La mirada sigue el desplazamiento del torso |
+| IMU por encima de 25° | Expresión preocupada |
+| IMU por encima de 50° | Expresión de mareo (caída) |
+| Comando `relax` | Ojos cerrados |
+
+La pantalla se actualiza en un hilo con su propio acceso al bus y envía solo las filas que cambian. Si la pantalla queda invertida en la cabeza, se cambia `ROTATE = True` en `face.py`. Sin pantalla o sin IMU, el robot funciona igual.
+
+## :brain: Red de corrección (`policy.py`)
+
+El IMU (MPU6050) va en la shield, dentro de la mochila: X del sensor apunta a la izquierda del robot, Y hacia abajo y Z hacia atrás. Con el robot de pie y quieto, el sensor mide Y = −1 g. La inclinación se estima con el giroscopio, corregido gradualmente con el acelerómetro.
+
+Modificar cualquiera de estas constantes requiere reentrenar la red:
+
+| Constante | Significado |
+|---|---|
+| `LEGS`, `MAX_FIX` | Articulaciones corregidas y corrección máxima en grados |
+| `STOPS` | Ángulos de choque entre piezas impresas, con 1–2° de margen |
+| `SMOOTH = 0.5` | Filtro de la acción |
+| `PREVIEW = (0, 5, 12)` | Fotogramas de coreografía observados: actual, +0.1 s y +0.24 s |
+| `HISTORY = 6` | Pasos de IMU y acciones en memoria (0.12 s) |
