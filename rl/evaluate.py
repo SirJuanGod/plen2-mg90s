@@ -61,9 +61,10 @@ def mcnemar(a, b):
     return win, lose, min(1.0, 2 * sum(math.comb(n, k) for k in range(max(win, lose), n + 1)) / 2 ** n) if n else 1.0
 
 
-def tune(rounds=10, people=12, robots=3):
-    """Busqueda por entropia cruzada de las 8 ganancias, en las coreografias de entrenamiento."""
-    mean, std, rng = np.zeros(8), np.full(8, 0.8), np.random.default_rng(0)
+def tune(rounds=12, people=16, robots=3):
+    """Busqueda por entropia cruzada de las 8 ganancias, en las coreografias de entrenamiento (parte de pd.npy si existe)."""
+    mean = np.load(PD_FILE) if PD_FILE.exists() else np.zeros(8)
+    std, rng = np.full(8, 0.8), np.random.default_rng(0)
     for r in range(rounds):
         tries = np.vstack([mean, mean + std * rng.normal(size=(people - 1, 8))])
         each = np.tile(np.repeat(tries, robots, 0), (len(TRAIN), 1))

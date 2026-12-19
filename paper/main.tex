@@ -14,7 +14,7 @@
 
 \begin{document}
 
-\title{Residual Reinforcement Learning for Balance Correction of Keyframe Choreographies on a Low-Cost Hobby-Servo Humanoid}
+\title{Residual Reinforcement Learning for Balance Correction of Keyframe Choreographies on a Simulated Low-Cost Hobby-Servo Humanoid}
 
 \ifreview
 \author{\IEEEauthorblockN{Anonymous Author(s)}
@@ -34,22 +34,18 @@ yesid.santafe00@usc.edu.co}}
 \maketitle
 
 \begin{abstract}
-Small humanoid robots built from 9\,g hobby servos usually play hand-authored keyframe choreographies open loop, so
-servo backlash, delay, weak torque and supply sag make them fall.
-We study a residual policy that keeps the choreography and adds bounded corrections to the twelve leg joints,
-using only an inertial measurement unit (IMU) mounted at an arbitrary orientation inside the robot.
-The policy is trained with proximal policy optimization (PPO) in MuJoCo Warp on thousands of simulated robots, each with
-its own randomized servo speed, torque, backlash, delay, pulse-width quantization, supply voltage drop, mass errors
-and floor stiffness.
-To keep all choreographies improving at the same pace, one GPU samples them uniformly and a second GPU oversamples the
-ones with the lowest measured quality, capped at 10\% each; against uniform sampling, this leaves the mean unchanged but
-lifts the five weakest choreographies from 33\% to 51\%.
-On paired trials with the same randomized robots, the residual policy keeps the robot standing in
-\RESpolicyTrain\ of training choreographies and \RESpolicyHeld\ of unseen ones, against \RESpdTrain\ and \RESpdHeld\
-for an optimized PD balance controller and \RESfixedTrain\ and \RESfixedHeld\ for open-loop playback (McNemar test, $p<\RESp$).
-Thirteen choreographies fall even on an ideal robot when played open loop; a PD controller re-tuned per choreography and
-the best constant leg offset do not rescue the hardest ones, while the residual policy completes all 46 training
-choreographies on the ideal robot. State-dependent, time-varying correction is what these references need.
+Small humanoid robots built from 9\,g hobby servos replay hand-authored keyframe choreographies open loop, so servo
+backlash, delay, weak torque and supply sag make them fall. In simulation, we study a residual policy that keeps the
+choreography and adds bounded corrections to the twelve leg joints, using only an inertial measurement unit (IMU). The
+policy is trained with proximal policy optimization (PPO) in MuJoCo Warp on thousands of robots, each with its own
+randomized servo speed, torque, backlash, delay, pulse-width quantization, supply voltage drop, mass errors and floor
+stiffness. On the same randomized robots, the policy keeps the robot standing in \RESpolicyTrain\ of the
+(choreography, robot) pairs for 46 training choreographies and \RESpolicyHeld\ for 10 unseen ones, against
+\RESpdTrain\ and \RESpdHeld\ for an optimized PD balance controller and \RESfixedTrain\ and \RESfixedHeld\ for
+open-loop playback; taking the choreography as the unit, the gain over PD is \CHdiffTrain\ points (95\% CI
+\CHloTrain--\CHhiTrain, Wilcoxon $p=\CHpTrain$). Training choreographies that fall even on a defect-free robot are
+completed by the policy but not by PD gains or a constant leg offset tuned for each of them. A two-GPU curriculum that oversamples
+weak choreographies leaves the mean unchanged and lifts the five weakest from 33\% to 51\%.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -74,13 +70,15 @@ an existing controller. We apply it to choreography playback: the reference traj
 touched (they carry the style of the motion), and the policy may only add a bounded offset to the legs. Our
 contributions are:
 \begin{itemize}
-\item A residual balance policy for keyframe choreographies that uses only an IMU and runs on a Raspberry Pi with
-NumPy, with the same code used in simulation and on the robot.
-\item A domain-randomization model for 9\,g hobby servos and a shared supply, including delay, backlash, pulse-width
+\item A residual balance policy for keyframe choreographies that uses only an IMU and is designed to run on a
+Raspberry Pi in NumPy, with the same observation and action code in simulation and on the robot (not yet tested on
+hardware).
+\item A domain-randomization model, with assumed ranges, for 9\,g hobby servos and a shared supply, including delay, backlash, pulse-width
 quantization and voltage sag under total current, trained on thousands of parallel robots in MuJoCo Warp.
 \item A two-GPU curriculum in which one learner samples choreographies uniformly and the other oversamples the
 weakest ones, with a cap that prevents infeasible choreographies from absorbing the training budget.
-\item A paired statistical comparison against open-loop playback and an optimized PD controller, and an analysis
+\item A paired comparison against open-loop playback and an optimized PD controller, with the choreography as
+the unit of inference, and an analysis
 of choreographies that fall even on an ideal robot, which fixed gains and fixed offsets cannot rescue but the learned
 residual can.
 \end{itemize}
@@ -99,6 +97,13 @@ provide; this motivates the simple tilt/gyro PD baseline used here.
 \textbf{Small humanoids with deep RL.} Deep RL has produced agile soccer skills on a miniature humanoid~\cite{haarnoja2024},
 trained end to end from scratch. Our setting is the opposite end: the motions already exist as keyframes, and the goal is
 to make them robust without replacing them.
+
+\textbf{Robots that perform authored animations.} The closest work in intent is the bipedal robotic character
+of \cite{grandia2024}, whose RL policies learn, through imitation rewards, to reproduce animations authored by artists, so that a show
+robot moves as an animator designed it. Those policies output position targets for every leg and neck joint, read joint
+encoders and an IMU-based state estimate, run on quasi-direct-drive actuators, and are trained once per episodic
+animation. Here the hand-made keyframes remain the base command, one policy adds a bounded correction to the legs for a
+whole library of 56 motions, and the actuators are 9\,g hobby servos without position feedback.
 
 \textbf{Residual policies.} Residual RL learns a correction on top of a hand-designed controller, which speeds up
 learning and keeps the behavior of the base controller~\cite{johannink2019,silver2018}. Motion-imitation methods such
@@ -227,16 +232,18 @@ o^{\mathrm{actor}}_t=\big[&(u,\omega)_{t-5:t},\ \tilde a_{t-5:t},\ q^{\mathrm{re
 \end{split}
 \end{equation}
 that is, six steps (0.12\,s) of IMU history (36 values), the last six filtered actions (72), the choreography at $t$,
-$t{+}0.1$\,s and $t{+}0.24$\,s (54), and the error (3) between the measured gravity direction and the one an ideal robot would have at this point
-of the choreography. No joint encoder is used: hobby servos do not report their position. The critic additionally
+$t{+}0.1$\,s and $t{+}0.24$\,s (54), and the error (3) between the measured gravity direction and the reference one $u^{\mathrm{ref}}_t$ defined in
+Section~\ref{sec:reward}. No joint encoder is used: hobby servos do not report their position. The critic additionally
 receives 93 privileged values (asymmetric actor--critic~\cite{pinto2018}): true gravity direction and body velocities,
 center-of-mass offset from the support polygon, foot loads, joint tracking error, height error, remaining time, and the
 randomized parameters of the robot (servo speed and torque, masses, friction, zero offsets and supply voltage).
 
-\subsection{Reward}
-The reward is a weighted sum of six bounded terms and four penalties (Table~\ref{tab:reward}). Its reference is the
-motion of an ideal robot: the tilt, height and load distribution between the feet that the choreography produces on a
-robot without defects are precomputed and used as targets. A fall (tilt above 50$^\circ$ or height below 55\% of the
+\subsection{Reward}\label{sec:reward}
+The reward is a weighted sum of six bounded terms and four penalties (Table~\ref{tab:reward}). Its reference is
+kinematic: for every frame of the choreography we compute, from the commanded joint angles alone, the torso orientation
+$u^{\mathrm{ref}}_t$, the torso height and the load share of each foot that the pose implies when the supporting sole (or
+both soles) lies flat on the floor. No dynamics enter the reference, so it never contains a fall, even for
+choreographies that fall when replayed. A fall (tilt above 50$^\circ$ or height below 55\% of the
 reference) ends the episode with a reward of $-8$. Reaching the end of the choreography is treated as a time-out, not as
 a terminal state. The last column of Table~\ref{tab:reward} gives the mean weighted value of each term over the last 20
 iterations of training; Section~\ref{sec:components} discusses it.
@@ -352,7 +359,7 @@ cannot be fixed from absorbing the budget.
 
 \textbf{Deployment.} The trained actor, including its observation normalization, is exported to a NumPy file with
 77\,270 parameters. The robot runs the same \texttt{policy.py} module that the simulator uses to build observations and
-apply actions, which removes a common source of sim-to-real mismatch (differences between the training and deployment
+apply actions, which avoids one source of sim-to-real mismatch (differences between the training and deployment
 implementations). The exported network reproduces the PyTorch outputs to within $10^{-5}$. One forward pass takes
 0.1\,ms on a desktop x86 CPU; we have not yet timed it on the Raspberry Pi 5, but the 20\,ms control period leaves two
 orders of magnitude of margin.
@@ -366,23 +373,28 @@ whose few gains are optimized numerically.
 \section{Experiments}
 \subsection{Protocol}
 Each controller runs every choreography with the same set of 32 randomized robots (same seeds), so results are paired.
-The metric is the fraction of (choreography, robot) pairs that finish standing. Differences between controllers are tested
-with an exact McNemar test on the discordant pairs~\cite{mcnemar1947}. We also report the result on a single ideal robot
+The metric is the fraction of (choreography, robot) pairs that finish standing. The 32 robots of one choreography share
+its difficulty, so they are not independent samples: we take the choreography as the unit of inference and report the
+mean per-choreography difference between controllers with a 95\% bootstrap confidence interval (20\,000 resamples of
+choreographies) and a paired Wilcoxon signed-rank test. Exact McNemar counts on the (choreography, robot)
+pairs~\cite{mcnemar1947} are given as a description only. All evaluations in this section use CPU MuJoCo. We also report the result on a single ideal robot
 (catalog servo, no defects) to separate failures caused by imperfect hardware from failures of the choreography itself.
 
 \subsection{Results}
-Table~\ref{tab:main} summarizes the paired comparison. The residual policy more than doubles the fraction of
-completed choreographies relative to the optimized PD controller, both on training choreographies and on the ten held-out
-ones, and the McNemar tests show that the gain is not due to chance (645 pairs won against 11 lost on training
-choreographies, 164 against 2 on held-out ones). On the ideal robot, the policy completes all training choreographies and
-9 of the 10 held-out ones. The mean correction is about 5$^\circ$, well below the bounds. Fig.~\ref{fig:curve} shows the
+Table~\ref{tab:main} summarizes the paired comparison. Per choreography, the residual policy beats the optimized PD
+controller by \CHdiffTrain\ points on the training choreographies (95\% CI \CHloTrain--\CHhiTrain; Wilcoxon $p=\CHpTrain$;
+better on \CHwinTrain, equal on \CHtieTrain\ and worse on \CHlossTrain\ of 46) and by \CHdiffHeld\ points on the ten
+held-out ones (95\% CI \CHloHeld--\CHhiHeld; $p=\CHpHeld$; better on \CHwinHeld, equal on \CHtieHeld, worse on
+\CHlossHeld). Over (choreography, robot) pairs, the policy finishes where PD falls in \MNwinTrain\ pairs and the reverse
+happens in \MNloseTrain\ (held out: \MNwinHeld\ and \MNloseHeld). On the ideal robot, the policy completes
+\IDpolicyTrain\ of the training choreographies and \IDpolicyHeld\ of the held-out ones. The mean correction is about 5$^\circ$, well below the bounds. Fig.~\ref{fig:curve} shows the
 validation score during training: it was still rising when the 90-minute budget ended, so longer training may help.
 Fig.~\ref{fig:per} breaks the result down by choreography.
 
 \begin{table}[t]
 \caption{Fraction of (choreography, robot) pairs finishing standing. \textit{Random.}: 32 randomized robots per
 choreography, the same robots for every controller. \textit{Ideal}: one robot without defects (catalog servo, no delay,
-backlash, sensor noise or supply drop).}
+backlash, sensor noise or supply drop). CPU MuJoCo.}
 \label{tab:main}
 \centering
 \small
@@ -392,12 +404,12 @@ backlash, sensor noise or supply drop).}
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
 Controller & Random. & Ideal & Random. & Ideal \\
 \midrule
-Open loop        & 38.0\% & 78\% & 31.2\% & 70\% \\
-Optimized PD     & 47.8\% & 83\% & 35.6\% & 70\% \\
-Residual policy  & \textbf{90.9\%} & \textbf{100\%} & \textbf{86.2\%} & \textbf{90\%} \\
+Open loop        & \RESfixedTrain & \IDfixedTrain & \RESfixedHeld & \IDfixedHeld \\
+Optimized PD     & \RESpdTrain & \IDpdTrain & \RESpdHeld & \IDpdHeld \\
+Residual policy  & \textbf{\RESpolicyTrain} & \textbf{\IDpolicyTrain} & \textbf{\RESpolicyHeld} & \textbf{\IDpolicyHeld} \\
 \midrule
-\multicolumn{5}{@{}l}{McNemar, policy vs.\ PD: $p=1.5{\times}10^{-174}$ (train.),} \\
-\multicolumn{5}{@{}l}{$p=3.0{\times}10^{-46}$ (held out)} \\
+\multicolumn{5}{@{}l}{Policy $-$ PD per choreography: \CHdiffTrain\ pts [\CHloTrain, \CHhiTrain] (train.),} \\
+\multicolumn{5}{@{}l}{\CHdiffHeld\ pts [\CHloHeld, \CHhiHeld] (held out); 95\% bootstrap CI} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -418,14 +430,15 @@ current policy plays the 46 training choreographies on 12 randomized robots each
 labeled by its PLEN2 code; * marks the ten held-out choreographies never used in training. Legend: \textit{Open loop}
 (circles) replays the keyframes with no feedback; \textit{Optimized PD} (squares) adds the eight-gain tilt/gyro
 controller of Sec.~\ref{sec:baselines}; \textit{Residual policy} (triangles) adds the learned correction. Rows are sorted
-by the residual policy, ascending from the bottom of the left panel to the top of the right one. Evaluated with CPU
-MuJoCo, so totals differ slightly from Table~\ref{tab:main} (89.2\% and 83.4\% for the policy).}
+by the residual policy, ascending from the bottom of the left panel to the top of the right one. Same evaluation as
+Table~\ref{tab:main}. With 32 robots, each per-choreography value has a 95\% interval of up to about $\pm17$ points, and
+it varies with the random draw of robots.}
 \label{fig:per}
 \end{figure}
 
 \textbf{Cost of imperfect hardware.} The gap between the ideal and the randomized robot measures what the hardware
-defects cost each controller. Open loop loses 40 points on training choreographies (78\% to 38\%) and PD loses 35;
-the residual policy loses 9 (100\% to 91\%). The policy therefore does two things: it completes choreographies that are
+defects cost each controller on the training choreographies: open loop loses \GAPfixed\ points (\IDfixedTrain\ to
+\RESfixedTrain), PD loses \GAPpd\ and the residual policy loses \GAPpolicy. The policy therefore does two things: it completes choreographies that are
 infeasible open loop even on perfect hardware, and it absorbs most of the degradation caused by delay, backlash, weak
 torque and supply sag.
 
@@ -516,7 +529,8 @@ Work & Robot & Task & Policy output & Actor sensing \\
 This work & PLEN2, 18 DoF, 0.7\,kg & 56 choreographies & residual, 12 legs & 1 IMU \\
 \cite{imubiped2026} & biped, 13 DoF, 1.2\,kg & velocity walking & all joints & 1 IMU \\
 \cite{plenmlwalk} & PLEN, 9\,g servos & walking gait & all joints (TD3) & -- \\
-\cite{haarnoja2024} & miniature humanoid & soccer & all joints & proprioception \\
+\cite{haarnoja2024} & miniature humanoid & soccer & all joints & proprio.\ + mocap \\
+\cite{grandia2024} & biped, 14 DoF, 15.4\,kg & artist animations & legs + neck & encoders + IMU \\
 \cite{johannink2019} & robot arm & block insertion & residual & -- \\
 \bottomrule
 \end{tabular}}
@@ -530,17 +544,19 @@ lets it keep a whole library of hand-made choreographies.
 To isolate the curriculum, we trained a second policy with identical code, seed, budget and hardware, except that the
 robots of both GPUs sample choreographies uniformly. Both policies were then evaluated on the same 32 randomized robots
 per choreography (Table~\ref{tab:ablation}). On the training choreographies the mean is the same within noise (89.2\% vs.\
-88.5\%, McNemar $p=0.46$), so the curriculum does not buy a higher average. What it changes is the distribution: the
+88.5\%; per choreography 0.7 points, 95\% CI $-3.5$--5.6, Wilcoxon $p=0.48$), so the curriculum does not buy a higher
+average. What it changes is the distribution: the
 five weakest training choreographies average 50.6\% with the curriculum and 33.1\% without it, the weakest rises from 0\%
 to 41\%, and the spread across choreographies drops from 0.22 to 0.16. The largest gains are on the two Ina Bauer
 choreographies (28: 6\%$\rightarrow$72\%; 2A: 0\%$\rightarrow$59\%), which the uniform policy does not complete even on the
 ideal robot (2A), and the price is paid by easier choreographies (e.g.\ 0E: 84\%$\rightarrow$41\%). On the held-out
-choreographies the curriculum policy is also better (83.4\% vs.\ 79.7\%, $p=0.029$). Each variant was trained with a
-single seed, so these differences should be confirmed with several seeds.
+choreographies the curriculum policy scores 83.4\% against 79.7\%, but per choreography the difference is not
+significant (3.8 points, 95\% CI 0.0--8.1, Wilcoxon $p=0.25$), so we do not claim better generalization. Each variant
+was trained with a single seed, so these differences should be confirmed with several seeds.
 
 \begin{table}[t]
 \caption{Curriculum ablation: two-GPU balanced curriculum vs.\ uniform sampling on both GPUs. Same seed, budget and
-evaluation robots (32 per choreography, CPU MuJoCo). $p$: exact McNemar test.}
+evaluation robots (32 per choreography, CPU MuJoCo). $p$: Wilcoxon signed-rank test over choreographies.}
 \label{tab:ablation}
 \centering
 \footnotesize
@@ -549,8 +565,8 @@ evaluation robots (32 per choreography, CPU MuJoCo). $p$: exact McNemar test.}
 \toprule
 Metric & Curriculum & Uniform & $p$ \\
 \midrule
-Training choreographies, finished standing & 89.2\% & 88.5\% & 0.46 \\
-Held-out choreographies, finished standing & 83.4\% & 79.7\% & 0.029 \\
+Training choreographies, finished standing & 89.2\% & 88.5\% & 0.48 \\
+Held-out choreographies, finished standing & 83.4\% & 79.7\% & 0.25 \\
 Ideal robot, training choreographies & 100\% & 98\% & -- \\
 Mean of the 5 weakest training choreographies & 50.6\% & 33.1\% & -- \\
 Weakest training choreography & 41\% & 0\% & -- \\
@@ -567,9 +583,11 @@ the twelve leg joints within the residual bounds, found by the same method. Neit
 robots, and the per-choreography PD does not complete them on the ideal robot either. Clipping by the collision stops
 changes these references by less than 1$^\circ$ at the legs, so it is not the cause.
 
-The residual policy, in contrast, completes every one of them on the ideal robot and 41--97\% of them on randomized
-robots. These choreographies need a correction that changes with the phase of the motion and with the measured state,
-which neither fixed gains nor a fixed offset can provide. The only choreography the policy never completes is a held-out
+The residual policy, in contrast, completes every one of them on the ideal robot and \HardRange\ of them on randomized
+robots. Neither fixed feedback gains nor a fixed offset suffice for these choreographies, while the policy, which
+combines feedback from the IMU with a preview of the choreography, does. We did not test which of the two ingredients is
+necessary; an open-loop correction that varies along the choreography, or a PD controller with the same preview, would
+separate them. The only choreography the policy never completes is a held-out
 one-foot balance (2B), the mirror image of a training choreography (2D); it falls on every controller and on the ideal
 robot, which points to a reference that is infeasible for this hardware.
 
@@ -586,11 +604,7 @@ open loop, PD and policy; 64 for the per-choreography PD), and whether the ideal
 \cmidrule(lr){2-5}
 Choreo. & Open & PD & PD (own) & Policy & Open/Pol. \\
 \midrule
-Put down low (12)   & 0\% & 0\% & 0\% & 97\% & fall/stand \\
-Long dribble (18)   & 0\% & 0\% & 0\% & 47\% & fall/stand \\
-Ina Bauer L (28)    & 0\% & 0\% & 0\% & 72\% & fall/stand \\
-Ina Bauer R (2A)    & 0\% & 0\% & 0\% & 59\% & fall/stand \\
-Balance on R (2D)   & 0\% & 0\% & 0\% & 41\% & fall/stand \\
+\HardRows
 \bottomrule
 \end{tabular}
 \end{table}
@@ -608,7 +622,7 @@ for the hardware, the remedy is to edit the reference, not to enlarge the correc
 how faithfully the corrected motion preserves the style of the choreography deserves its own measure.
 
 The policy is trained on one robot design and one choreography library. Ten held-out choreographies show that it
-transfers to unseen motions of the same library (86.2\%), but motions far from the training distribution, such as getting
+transfers to unseen motions of the same library (\RESpolicyHeld), but motions far from the training distribution, such as getting
 up from the floor, were excluded and remain open. The training budget was 90 minutes and each variant used a single seed; longer training and several seeds per
 variant are the natural next experiments.
 
@@ -617,9 +631,9 @@ A residual PPO policy that sees only an IMU and adds bounded leg corrections to 
 improves the fraction of motions a randomized hobby-servo humanoid completes, compared with open-loop playback and an
 optimized PD controller, including on choreographies never seen in training. A two-GPU curriculum that mixes uniform and
 quality-focused sampling does not raise the average, but it balances the library: the weakest choreographies improve
-from 33\% to 51\% on average, and the policy generalizes better to unseen choreographies. Choreographies that fall even on an ideal robot
-are rescued by the learned, state-dependent correction but not by fixed PD gains or fixed offsets, which answers when a
-learned residual is worth its cost over classical tuning.
+from 33\% to 51\% on average; whether it also helps on unseen choreographies remains open. Choreographies that fall
+even on a defect-free robot are completed by the learned policy but not by PD gains or a constant offset tuned for each
+of them, which indicates when a learned residual is worth its cost over classical tuning.
 
 Training took 89 minutes on free GPUs, and the policy is a 77\,k-parameter network that runs in NumPy, so the approach
 fits the budget of a teaching laboratory. The priority for future work is the transfer to the printed robot, starting
