@@ -1,4 +1,4 @@
-"""Ablacion del curriculo (todo uniforme). Se ejecuta en Kaggle (GPU T4): instala MuJoCo Warp y rsl_rl, entrena y evalua. Lo sube kaggle/launch.py; no hace falta tocarlo."""
+"""Ablacion del curriculo (todo uniforme) en Kaggle (GPU T4): igual que run.py, pero sin reparto enfocado."""
 import hashlib
 import os
 import shutil
@@ -6,12 +6,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-HOURS, BENCH, SHA = 1.5, False, "b1bea25d582b4b892adfd3e21be8118a6e79ee9c38a60008f495e10838d81b1f"                             # kaggle/launch.py sustituye esta linea
+HOURS, BENCH, SHA = 1.5, False, "b1bea25d582b4b892adfd3e21be8118a6e79ee9c38a60008f495e10838d81b1f"
 work = Path("/kaggle/working/PLEN2")
 code = next(Path("/kaggle/input").rglob("PLEN2.bin"))
 assert hashlib.sha256(code.read_bytes()).hexdigest() == SHA, "Kaggle monto una version vieja del proyecto: vuelva a lanzar"
 shutil.unpack_archive(code, work, "zip")
-# Ablacion: sin reparto enfocado, las dos GPU practican todas las coreografias por igual
+# las dos GPU practican todas las coreografias por igual
 train = work / "ML" / "train.py"
 old = "e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1"
 assert old in train.read_text()

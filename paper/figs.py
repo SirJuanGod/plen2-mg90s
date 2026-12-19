@@ -5,6 +5,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
 RUN = Path(__file__).parent.parent / "ML" / "kaggle_out" / "corrida_2gpu"
 OUT = Path(__file__).parent
@@ -54,7 +55,6 @@ def per_choreography():
 
 def quality():
     """Calidad por coreografia durante el entrenamiento: media, percentil 10 y la peor (misma escala, un eje)."""
-    import numpy as np
     r = list(csv.reader(open(RUN / "calidad.csv")))
     it = [int(x[0]) for x in r[1:]]
     q = np.array([x[1:] for x in r[1:]], float)
@@ -70,7 +70,7 @@ def quality():
 
 
 def curves():
-    """Como en la mayoria de papers de RL: recompensa, caidas y std de la politica; bruto (claro) y suavizado (grueso)."""
+    """Recompensa, caidas y std de la politica: bruto (claro) y suavizado (grueso)."""
     log = rows("log.csv")
     it = [int(r["iteracion"]) for r in log]
     panels = (("recompensa", "Reward / step"), ("caidas_por_min", "Falls / robot-min"), ("std", "Policy std"))

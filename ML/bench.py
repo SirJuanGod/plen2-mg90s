@@ -1,6 +1,6 @@
 """Pasos por segundo del entrenamiento y que lo frena, para elegir cuantos robots por GPU. No guarda nada.
 
-    torchrun --standalone --nproc_per_node=2 rl/bench.py --envs 8192
+    torchrun --standalone --nproc_per_node=2 ML/bench.py --envs 8192
 """
 import argparse
 import subprocess

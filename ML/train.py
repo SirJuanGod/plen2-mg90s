@@ -91,7 +91,6 @@ class PlenEnv(VecEnv):
             t[key] += WEIGHTS[key] * float(np.nanmean(value))
         return self.get_observations(), self.tensor(reward / 5), torch.as_tensor(ended, device=DEVICE), {"time_outs": self.tensor(over)}
 
-
     def level(self):
         """Junta lo visto en todas las GPU y reparte los robots de refuerzo segun lo que le falta a cada coreografia."""
         seen = torch.as_tensor(self.seen, dtype=torch.float32, device=DEVICE)
@@ -211,7 +210,6 @@ def main():
             worst = np.argsort(env.quality)[:6]
             print(f"         calidad media {env.quality.mean():.2f}, desigualdad {env.quality.std():.3f}, peores: " +
                   "  ".join(f"{env.env.slots[k]} {env.quality[k]:.2f}" for k in worst), flush=True)
-        if it % 20 == 0 or it % 100 == 99:
             t.update(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
 
     runner.iteration_callbacks.append(every)

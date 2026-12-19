@@ -1,4 +1,4 @@
-"""Politica que corrige las coreografias con el IMU. Lo usan igual la simulacion (rl/) y la Raspberry Pi: un solo codigo.
+"""Politica que corrige las coreografias con el IMU. Lo usan igual la simulacion (ML/) y la Raspberry Pi: un solo codigo.
 
 Todo funciona por lotes: los arrays tienen forma (robots, ...); en el robot real, robots = 1. Solo necesita numpy.
 """
@@ -8,7 +8,7 @@ DT = 0.02                      # 50 Hz, como los pulsos de los servos
 G = 9.81
 
 # MPU6050 en la shield, dentro de la mochila: X del sensor = izquierda del robot, Y = ABAJO, Z = atras.
-# De pie y quieto el sensor lee Y = -1 g. Compruebelo con "python plen.py imu".
+# De pie y quieto el sensor lee Y = -1 g.
 SENSOR_TO_ROBOT = np.array([[0, 0, -1], [1, 0, 0], [0, -1, 0]], float)
 
 # Articulaciones que corrige la red (grados maximos). Los brazos no se tocan: son el estilo de la coreografia.

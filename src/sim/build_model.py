@@ -12,7 +12,7 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).parent
-ASSETS = HERE.parents[1] / "assets"            # piezas STL
+ASSETS = HERE.parents[1] / "assets"
 
 
 def module(folder):
