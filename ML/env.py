@@ -6,7 +6,7 @@ import numpy as np
 from mujoco import batch
 
 ROOT = Path(__file__).parent.parent
-sys.path[:0] = [str(ROOT / "src" / "pi"), str(ROOT / "src" / "sim")]
+sys.path[:0] = [str(ROOT / "src" / "pi")]
 import plen                                                    # noqa: E402
 import policy as pi                                            # noqa: E402
 
@@ -40,8 +40,7 @@ FALL = -8.0
 
 
 def build():
-    import build_model
-    spec = build_model.build()
+    spec = mujoco.MjSpec.from_file(str(ROOT / "src" / "sim" / "plen2.xml"))
     spec.option.timestep = STEP
     spec.option.iterations = 8
     for geom in spec.geoms:

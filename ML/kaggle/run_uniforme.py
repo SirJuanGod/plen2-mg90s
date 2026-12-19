@@ -17,7 +17,6 @@ train.write_text(train.read_text().replace(old, "e.focus[:] = False"))
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mujoco>=4.1", "mujoco-warp", "rsl-rl-lib"], check=True)
 print("CPUs:", os.cpu_count(), flush=True)
 run = lambda *a: subprocess.run([sys.executable, "-u", *a], cwd=work, check=True)
-run("src/sim/build_model.py")
 on = lambda gpus, *a: ("-m", "torch.distributed.run", "--standalone", f"--nproc_per_node={gpus}", *a)
 if BENCH:
     for gpus, envs in ((1, 4096), (2, 4096), (2, 8192), (2, 16384), (2, 32768)):

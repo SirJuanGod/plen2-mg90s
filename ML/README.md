@@ -101,3 +101,6 @@ Requiere la CLI `kaggle` con sesión iniciada. `run_uniforme.py` es una variante
 | `corrida_2gpu` | Red principal: registros, calidad por coreografía y evaluación |
 | `corrida_uniforme` | Variante con reparto uniforme |
 | `corrida_1gpu` | Primera corrida con una GPU |
+
+> [!NOTE]
+> Las corridas de `kaggle_out/` se entrenaron con el modelo generado en memoria, a precisión completa. El modelo oficial actual es `src/sim/plen2.xml`, que guarda las medidas con resolución de 0.01 mm. Evaluadas con los mismos 1792 pares (coreografía, robot), las diferencias son de 1 par con postura fija, 6 con PD y 10 con la red, y la tasa media cambia como máximo 0.23 puntos.

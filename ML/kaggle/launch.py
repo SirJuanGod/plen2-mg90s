@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FOLDERS = ["src/motions", "src/pi", "src/sim", "ML", "assets/stl", "assets/stl-mg90s", "assets/stl-mochila",
            "assets/stl-oled"]
-SKIP = shutil.ignore_patterns("__pycache__", "runs", "*.mp4", "*.png", "plen2.xml", "policy.npz", "trims.json", "kaggle_out",
+SKIP = shutil.ignore_patterns("__pycache__", "runs", "*.mp4", "*.png", "policy.npz", "trims.json", "kaggle_out",
                               "kaggle_prueba")
 
 ap = argparse.ArgumentParser()

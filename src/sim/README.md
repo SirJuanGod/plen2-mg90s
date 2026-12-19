@@ -4,16 +4,16 @@
 
 ```mermaid
 flowchart LR
-    STL["assets/stl*<br/>piezas y modelo.json"] --> B["build_model.py"]
-    B --> X["plen2.xml"]
+    STL["assets/stl*<br/>mallas de las piezas"] --> X["plen2.xml<br/>modelo completo"]
     X --> P["play.py<br/>visor, video y revisión"]
     X --> E["ML/env.py<br/>entrenamiento"]
     M["src/motions"] --> P
     M --> E
 ```
 
+`plen2.xml` es la definición completa del robot en formato MJCF: posición y orientación de cada pieza, masas, servos, articulaciones, actuadores, sitio del IMU y sensores. Las piezas se cargan como mallas desde `assets/`.
+
 ```bash
-python build_model.py              # genera plen2.xml
 python play.py                     # lista las coreografías
 python play.py 26                  # visor 3D con la coreografía 26, en bucle
 python play.py 26 --video x.mp4    # video; sin pantalla: MUJOCO_GL=egl
@@ -30,16 +30,9 @@ python play.py --check             # detecta caídas y choques con la mochila en
 | Posiciones de las articulaciones | Medidas en los agujeros y pivotes de los propios STL |
 | Rutas de las piezas | Relativas (`../../assets`), lo que permite mover la carpeta |
 
-## :straight_ruler: Medidas del modelo
+## :straight_ruler: Medidas y masas
 
-Las medidas que el simulador necesita y que un STL no contiene se guardan junto a las piezas, en archivos de datos:
-
-| Archivo | Contenido |
-|---|---|
-| `assets/stl-mg90s/modelo.json` | Ensanchamiento de cada pieza respecto a la original (`STRETCH`), posición y orientación de cada servo (`SERVOS`), dimensiones del MG90S |
-| `assets/stl-mochila/modelo.json` | Altura del torso, piezas de la mochila, volumen de batería, shield y Pi (`STACK`), posición y ejes del IMU |
-
-Las masas de las piezas impresas se calculan a partir del volumen de cada STL. Al modificar una pieza, su STL y su `modelo.json` deben exportarse juntos desde el mismo modelo CAD.
+Todas las medidas están en `plen2.xml`, en metros y kilogramos, con resolución de 0.01 mm. La masa de cada pieza impresa corresponde a su volumen por la densidad del PLA; los servos, la batería, la shield, la Pi y la OLED se modelan como cajas con su masa. Al modificar una pieza, su STL y su entrada en `plen2.xml` deben actualizarse juntos desde el mismo modelo CAD.
 
 ## :gear: Servo y masas
 
@@ -53,7 +46,7 @@ Las masas de las piezas impresas se calculan a partir del volumen de cada STL. A
 | Raspberry Pi 5 con disipador | 70 g | Estimada |
 
 > [!TIP]
-> Las masas son estimaciones. Para mejorar la fidelidad de la simulación, conviene pesar el robot ensamblado y ajustar estos valores en `build_model.py`.
+> Las masas son estimaciones. Para mejorar la fidelidad de la simulación, conviene pesar el robot ensamblado y ajustar el atributo `mass` de los elementos correspondientes en `plen2.xml`.
 
 ## :boom: Choques
 

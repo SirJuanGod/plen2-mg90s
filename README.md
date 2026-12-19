@@ -17,7 +17,7 @@ Humanoide imprimible basado en [PLEN2](https://github.com/plenprojectcompany/PLE
 | :eyes: | OLED 0.96" | Ojos animados que reaccionan a la coreografía, a la inclinación y a las caídas. |
 | :school_satchel: | Mochila | Aloja la Pi y la shield, con guías para el cableado de los 18 servos. |
 | :brain: | Red residual | Corrige solo las piernas, en un margen acotado, usando únicamente el IMU. |
-| :video_game: | Simulación | Modelo MuJoCo generado a partir de las piezas impresas, con defectos aleatorios de servos, fuente y suelo. |
+| :video_game: | Simulación | Modelo MuJoCo (`src/sim/plen2.xml`) que referencia las piezas impresas, con defectos aleatorios de servos, fuente y suelo. |
 
 ## :electric_plug: Arquitectura del hardware
 
@@ -45,7 +45,6 @@ Requisitos: Python 3.10 o superior.
 
 ```bash
 pip install mujoco numpy imageio imageio-ffmpeg
-python src/sim/build_model.py        # genera src/sim/plen2.xml a partir de las piezas
 python src/sim/play.py               # lista las 64 coreografías
 python src/sim/play.py 26            # reproduce la coreografía 26 en el visor 3D
 ```
@@ -61,7 +60,7 @@ MUJOCO_GL=egl python src/sim/play.py 26 --video twist.mp4
 ```text
 src/
 ├── pi/          Programa de la Raspberry Pi: movimiento, red de corrección y pantalla
-├── sim/         Modelo MuJoCo y reproductor de coreografías
+├── sim/         Modelo MuJoCo (plen2.xml) y reproductor de coreografías
 └── motions/     64 coreografías originales de PLEN2 (JSON)
 assets/
 ├── stl/         Piezas originales de PLEN2

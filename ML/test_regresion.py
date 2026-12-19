@@ -1,5 +1,4 @@
 import hashlib
-import subprocess
 import sys
 from pathlib import Path
 
@@ -22,9 +21,6 @@ def outputs():
         out[name + "_ideal"] = run(ctrl, ["28", "46"], 1, IDEAL)[0]
     x = np.random.default_rng(0).normal(size=(16, pi.OBS_SIZE)) * 3
     out["red_salida"] = net(x)
-    xml = (ROOT / "src" / "sim" / "plen2.xml").read_bytes()
-    subprocess.run([sys.executable, str(ROOT / "src" / "sim" / "build_model.py")], check=True, capture_output=True)
-    out["xml_igual"] = np.array(xml == (ROOT / "src" / "sim" / "plen2.xml").read_bytes())
     sys.path.insert(0, str(ROOT / "src" / "pi"))
     import face
     frames = np.stack([face.draw(m, g) for m in face.MOODS for g in ((0, 0), (0.7, -0.4))])
@@ -42,5 +38,4 @@ if __name__ == "__main__":
         assert now.keys() == old.keys()
         bad = [k for k in now if not np.array_equal(now[k], old[k])]
         assert not bad, f"cambio en: {bad}"
-        assert now["xml_igual"], "build_model.py ya no genera el mismo plen2.xml"
         print("regresion exacta: todo igual")
