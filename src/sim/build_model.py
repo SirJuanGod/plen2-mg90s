@@ -12,10 +12,11 @@ import mujoco
 import numpy as np
 
 HERE = Path(__file__).parent
+ASSETS = HERE.parents[1] / "assets"            # piezas STL
 
 
 def module(folder):
-    spec = importlib.util.spec_from_file_location(folder.replace("-", "_"), HERE.parent / folder / "build.py")
+    spec = importlib.util.spec_from_file_location(folder.replace("-", "_"), ASSETS / folder / "build.py")
     made = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(made)
     return made
@@ -128,7 +129,7 @@ def quat(R):
 def build():
     spec = mujoco.MjSpec()
     spec.modelname = "plen2_oled"
-    spec.meshdir = str(HERE.parent)
+    spec.meshdir = str(ASSETS)
     spec.compiler.degree = False
     spec.option.timestep = 0.002
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
@@ -167,7 +168,7 @@ def build():
             contype, conaff = (2, 5) if leg and prefix.startswith("left") else (4, 3) if leg else (0, 1)
             name = f"{prefix}/{part}"
             body.add_geom(name=name if spec.geom(name) is None else name + "_2", type=mujoco.mjtGeom.mjGEOM_MESH, meshname=mesh, pos=pos, quat=quat(turn),
-                          mass=volume(HERE.parent / folder / f"{part}.stl") * PLASTIC / 1000, rgba=rgba,
+                          mass=volume(ASSETS / folder / f"{part}.stl") * PLASTIC / 1000, rgba=rgba,
                           contype=contype, conaffinity=conaff, friction=[.8, .005, .0001], condim=4 if foot else 3)
 
             for i in range(len(mg90s.SERVOS.get(part, ()))):
@@ -232,6 +233,6 @@ def build():
 if __name__ == "__main__":
     spec = build()
     model = spec.compile()
-    xml = spec.to_xml().replace(str(HERE.parent), "..")         # ruta relativa, para poder mover la carpeta
+    xml = spec.to_xml().replace(str(ASSETS), "../../assets")         # ruta relativa, para poder mover la carpeta
     (HERE / "plen2.xml").write_text(xml, encoding="utf-8")
     print(f"plen2.xml: {model.nu} servos, {model.body_mass.sum() * 1000:.0f} g")

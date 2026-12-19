@@ -3,7 +3,7 @@
     python paper/analisis/resultados.py          evalua (unos 12 min) y escribe paper/results.tex y por_rutina.csv
     python paper/analisis/resultados.py --cache  reutiliza la evaluacion guardada en evaluacion_cpu.npz
 
-Mismos 32 robots aleatorios por coreografia para postura fija, PD (rl/pd.npy) y red (pi/policy.npz), y un robot ideal.
+Mismos 32 robots aleatorios por coreografia para postura fija, PD (ML/pd.npy) y red (src/pi/policy.npz), y un robot ideal.
 Pruebas: McNemar por pares (rutina, robot), solo descriptivo; la inferencia toma la coreografia como unidad
 (Wilcoxon pareado e intervalo bootstrap del 95 % de la diferencia media), porque los robots de una rutina no son
 independientes entre si.
@@ -15,10 +15,10 @@ import numpy as np
 from scipy.stats import wilcoxon
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "rl"))
+sys.path.insert(0, str(ROOT / "ML"))
 from evaluate import HELD_OUT, IDEAL, PD_FILE, TRAIN, mcnemar, nothing, pd, pi, run  # noqa: E402
 
-RUN = ROOT / "rl" / "kaggle_out" / "corrida_2gpu"
+RUN = ROOT / "ML" / "kaggle_out" / "corrida_2gpu"
 CACHE = RUN / "evaluacion_cpu.npz"
 SLOTS = sorted(TRAIN + sorted(HELD_OUT))                 # Env ordena las coreografias; las filas siguen ese orden
 TEST = np.array([s in HELD_OUT for s in SLOTS])
@@ -30,7 +30,7 @@ PD_OWN = {k: 0.0 for k in HARD}
 def evaluate():
     if "--cache" in sys.argv and CACHE.exists():
         return dict(np.load(CACHE))
-    ctrl = {"fija": nothing, "pd": pd(np.load(PD_FILE)), "red": pi.Network(ROOT / "pi" / "policy.npz")}
+    ctrl = {"fija": nothing, "pd": pd(np.load(PD_FILE)), "red": pi.Network(ROOT / "src" / "pi" / "policy.npz")}
     out = {}
     for name, c in ctrl.items():
         out[name] = run(c, SLOTS, 32)[0]
@@ -79,7 +79,7 @@ def main():
     hard_policy = [100 * rate["red"][k] for k in HARD]
     macros["HardRange"] = f"{min(hard_policy):.0f}--{max(hard_policy):.0f}\\%"
     macros["HardPDmax"] = f"{max(100 * rate['pd'][k] for k in HARD):.0f}\\%"
-    lines = ["% Generado por paper/analisis/resultados.py desde rl/kaggle_out/corrida_2gpu/evaluacion_cpu.npz; no editar a mano."]
+    lines = ["% Generado por paper/analisis/resultados.py desde ML/kaggle_out/corrida_2gpu/evaluacion_cpu.npz; no editar a mano."]
     lines += [rf"\newcommand{{\{k}}}{{{v}}}" for k, v in macros.items()]
     lines.append(r"\newcommand{\HardRows}{" + "\n".join(rows) + "}")
     (ROOT / "paper" / "results.tex").write_text("\n".join(lines) + "\n")

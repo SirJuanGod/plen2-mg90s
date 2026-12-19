@@ -9,7 +9,7 @@
     python plen.py relax                  suelta los servos
     python plen.py check                  revisa todas las coreografias sin mover nada (funciona en cualquier PC)
 
-La OLED de la cabeza (pi/face.py) muestra ojos que reaccionan: segun la coreografia, mirando hacia donde se
+La OLED de la cabeza (src/pi/face.py) muestra ojos que reaccionan: segun la coreografia, mirando hacia donde se
 inclina, preocupados si el IMU nota mucha inclinacion y mareados si se cae. Sin OLED o sin IMU todo sigue funcionando.
 
 Preparacion, una sola vez: active I2C con raspi-config, anada a /boot/firmware/config.txt y reinicie:

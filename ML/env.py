@@ -1,6 +1,6 @@
 """Muchos PLEN2 a la vez, cada uno con sus propios defectos, haciendo coreografias. Para entrenar y para evaluar.
 
-La red solo ve lo que vera en el robot real (pi/policy.py): IMU, sus acciones anteriores y la coreografia.
+La red solo ve lo que vera en el robot real (src/pi/policy.py): IMU, sus acciones anteriores y la coreografia.
 """
 import sys
 from pathlib import Path
@@ -10,7 +10,7 @@ import numpy as np
 from mujoco import batch
 
 ROOT = Path(__file__).parent.parent
-sys.path[:0] = [str(ROOT / "pi"), str(ROOT / "sim")]
+sys.path[:0] = [str(ROOT / "src" / "pi"), str(ROOT / "src" / "sim")]
 import plen                                                    # noqa: E402
 import policy as pi                                            # noqa: E402
 

@@ -3,7 +3,7 @@
     MUJOCO_GL=egl python paper/analisis/video_pd_rl.py 12 18 28 2A 2D
 
 Usa los mismos 32 robots aleatorios que la evaluacion (semilla 123) y elige, para cada coreografia, el primero
-que se cae con el PD y termina de pie con la red. Guarda sim/pd_vs_rl.mp4.
+que se cae con el PD y termina de pie con la red. Guarda assets/video/pd_vs_rl.mp4.
 """
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "rl"))
+sys.path.insert(0, str(ROOT / "ML"))
 from env import RANDOM, Env, plen  # noqa: E402
 from evaluate import PD_FILE, pd, pi  # noqa: E402
 
@@ -43,9 +43,9 @@ def label(img, lines):
 
 
 def main(slots):
-    pd_ctrl, net = pd(np.load(PD_FILE)), pi.Network(ROOT / "pi" / "policy.npz")
+    pd_ctrl, net = pd(np.load(PD_FILE)), pi.Network(ROOT / "src" / "pi" / "policy.npz")
     names = {k: p.stem for k, p in plen.motions().items()}
-    out = imageio.get_writer(ROOT / "sim" / "pd_vs_rl.mp4", fps=25, quality=7, macro_block_size=4)
+    out = imageio.get_writer(ROOT / "assets" / "video" / "pd_vs_rl.mp4", fps=25, quality=7, macro_block_size=4)
     for slot in slots:
         model, q_pd, ok_pd, fall = rollout(pd_ctrl, slot)
         _, q_rl, ok_rl, _ = rollout(net, slot)
@@ -77,7 +77,7 @@ def main(slots):
                                                   ("Red residual (RL): de pie", "darkgreen")])
                 out.append_data(np.hstack([left, np.full((SIZE[1], 4, 3), 255, np.uint8), right]))
     out.close()
-    print("guardado", ROOT / "sim" / "pd_vs_rl.mp4")
+    print("guardado", ROOT / "assets" / "video" / "pd_vs_rl.mp4")
 
 
 if __name__ == "__main__":

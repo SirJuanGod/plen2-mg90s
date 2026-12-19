@@ -1,8 +1,8 @@
 """Entrena con PPO (rsl_rl) la red que corrige las coreografias. Con GPU NVIDIA la fisica va en MuJoCo Warp.
 
-    python rl/train.py --hours 1              guarda la mejor en pi/policy.npz
-    python rl/train.py --hours 1 --resume     sigue desde rl/runs/<name>/last.pt
-    torchrun --standalone --nproc_per_node=2 rl/train.py --hours 1      dos GPU, con --envs robots en cada una
+    python ML/train.py --hours 1              guarda la mejor en src/pi/policy.npz
+    python ML/train.py --hours 1 --resume     sigue desde ML/runs/<name>/last.pt
+    torchrun --standalone --nproc_per_node=2 ML/train.py --hours 1      dos GPU, con --envs robots en cada una
 """
 import argparse
 import csv
@@ -225,7 +225,7 @@ def main():
     runner.save(str(out / "last.pt"))
     if not (out / "best.npz").exists():                        # corrida mas corta que una validacion
         export(runner, out / "best.npz")
-    (ROOT / "pi" / "policy.npz").write_bytes((out / "best.npz").read_bytes())
+    (ROOT / "src" / "pi" / "policy.npz").write_bytes((out / "best.npz").read_bytes())
 
 
 if __name__ == "__main__":

@@ -207,7 +207,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["preview"]:
         gap = np.ones((H, 4), bool)
         rows = [np.hstack([np.pad(draw(m, g), 1, constant_values=True) for m in MOODS]) for g in ((0, 0), (0.8, 0.5))]
-        png(np.vstack(rows), Path(__file__).with_name("face_preview.png"))
+        png(np.vstack(rows), Path(__file__).resolve().parents[2] / "assets" / "img" / "face_preview.png")
         print("guardado face_preview.png:", ", ".join(MOODS), "(arriba mirando al frente, abajo mirando a un lado)")
     elif sys.argv[1:] == ["demo"]:
         face = Face()

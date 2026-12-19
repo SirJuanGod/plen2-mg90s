@@ -1,7 +1,7 @@
 """Para cada rutina dificil: PD global, PD ajustado solo a esa rutina, y robot ideal sin control."""
 import sys
 import numpy as np
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "rl"))
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "ML"))
 from evaluate import run, pd, nothing, PD_FILE, IDEAL
 
 g = np.load(PD_FILE)

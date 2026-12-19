@@ -1,7 +1,7 @@
 """Hay un ajuste fijo de las 12 articulaciones de pierna (dentro del margen de la red) que salve la rutina?"""
 import sys
 import numpy as np
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "rl"))
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "ML"))
 from evaluate import run, RANDOM
 from env import pi
 

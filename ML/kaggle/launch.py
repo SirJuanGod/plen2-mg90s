@@ -1,9 +1,9 @@
 """Sube el proyecto a Kaggle como dataset privado y lanza el entrenamiento (necesita la CLI de kaggle con sesion).
 
-    python kaggle/launch.py --hours 3     sube y entrena en dos GPU T4 (Kaggle da 30 h de GPU por semana)
-    python kaggle/launch.py --bench       solo mide la velocidad con 1 y 2 GPU y distintos numeros de robots
+    python ML/kaggle/launch.py --hours 3     sube y entrena en dos GPU T4 (Kaggle da 30 h de GPU por semana)
+    python ML/kaggle/launch.py --bench       solo mide la velocidad con 1 y 2 GPU y distintos numeros de robots
     kaggle kernels logs -f <usuario>/plen2-gpu       registro en vivo
-    kaggle kernels output <usuario>/plen2-gpu -p rl/kaggle_out   descarga los resultados
+    kaggle kernels output <usuario>/plen2-gpu -p ML/kaggle_out   descarga los resultados
 """
 import argparse
 import hashlib
@@ -14,9 +14,11 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).parent.parent
-FOLDERS = ["motions", "pi", "rl", "sim", "stl", "stl-mg90s", "stl-mochila", "stl-oled"]
-SKIP = shutil.ignore_patterns("__pycache__", "runs", "*.mp4", "*.png", "plen2.xml", "policy.npz", "trims.json")
+ROOT = Path(__file__).resolve().parents[2]
+FOLDERS = ["src/motions", "src/pi", "src/sim", "ML", "assets/stl", "assets/stl-mg90s", "assets/stl-mochila",
+           "assets/stl-oled"]
+SKIP = shutil.ignore_patterns("__pycache__", "runs", "*.mp4", "*.png", "plen2.xml", "policy.npz", "trims.json", "kaggle_out",
+                              "kaggle_prueba")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--hours", type=float, default=3.0)
@@ -52,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
     kernel = Path(tmp) / "kernel"
     kernel.mkdir()
     line = 'HOURS, BENCH, SHA = 3.0, False, ""'
-    code = (ROOT / "kaggle" / "run.py").read_text(encoding="utf-8")
+    code = Path(__file__).with_name("run.py").read_text(encoding="utf-8")
     assert line in code
     sha = hashlib.sha256((data / "PLEN2.bin").read_bytes()).hexdigest()
     code = code.replace(line, f'HOURS, BENCH, SHA = {args.hours}, {args.bench}, "{sha}"')

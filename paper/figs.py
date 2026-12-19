@@ -1,4 +1,4 @@
-"""Figuras del paper desde la salida de Kaggle (rl/kaggle_out/corrida_2gpu). python paper/figs.py"""
+"""Figuras del paper desde la salida de Kaggle (ML/kaggle_out/corrida_2gpu). python paper/figs.py"""
 import csv
 from pathlib import Path
 
@@ -6,7 +6,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-RUN = Path(__file__).parent.parent / "rl" / "kaggle_out" / "corrida_2gpu"
+RUN = Path(__file__).parent.parent / "ML" / "kaggle_out" / "corrida_2gpu"
 OUT = Path(__file__).parent
 INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
 SERIES = {"fija": ("#257de0", "o", "Open loop"), "pd": ("#f47230", "s", "Optimized PD"), "red": ("#00b894", "^", "Residual policy")}

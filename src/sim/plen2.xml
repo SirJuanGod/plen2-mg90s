@@ -1,5 +1,5 @@
 <mujoco model="plen2_oled">
-  <compiler angle="radian" meshdir=".."/>
+  <compiler angle="radian" meshdir="../../assets"/>
 
   <option impratio="10" integrator="implicitfast" cone="elliptic"/>
 

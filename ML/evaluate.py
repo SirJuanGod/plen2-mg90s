@@ -1,8 +1,8 @@
 """Compara controladores con los mismos robots defectuosos (emparejados) y dice si la diferencia es real.
 
-    python rl/evaluate.py                     sin correccion, PD optimizado y la red de pi/policy.npz
-    python rl/evaluate.py --tune              vuelve a optimizar el PD (la referencia que la red debe superar)
-    python rl/evaluate.py --check             con GPU: cae igual en MuJoCo Warp que en MuJoCo normal?
+    python ML/evaluate.py                     sin correccion, PD optimizado y la red de src/pi/policy.npz
+    python ML/evaluate.py --tune              vuelve a optimizar el PD (la referencia que la red debe superar)
+    python ML/evaluate.py --check             con GPU: cae igual en MuJoCo Warp que en MuJoCo normal?
 """
 import argparse
 import math
@@ -78,7 +78,7 @@ def tune(rounds=12, people=16, robots=3):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tune", action="store_true")
-    ap.add_argument("--policy", default=str(ROOT / "pi" / "policy.npz"))
+    ap.add_argument("--policy", default=str(ROOT / "src" / "pi" / "policy.npz"))
     ap.add_argument("--robots", type=int, default=32)
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
