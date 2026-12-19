@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 HOURS, BENCH, SHA = 3.0, False, ""                             # kaggle/launch.py sustituye esta linea
+TRAIN_ARGS = []
 work = Path("/kaggle/working/PLEN2")
 code = next(Path("/kaggle/input").rglob("PLEN2.bin"))
 assert hashlib.sha256(code.read_bytes()).hexdigest() == SHA, "Kaggle monto una version vieja del proyecto: vuelva a lanzar"
@@ -22,7 +23,7 @@ if BENCH:
     shutil.rmtree(work)
     sys.exit()
 run("ML/evaluate.py", "--check")
-run(*on(2, "ML/train.py", "--hours", str(HOURS), *["--resume"] * (work / "ML/runs/base/last.pt").exists()))
+run(*on(2, "ML/train.py", "--hours", str(HOURS), *TRAIN_ARGS, *["--resume"] * (work / "ML/runs/base/last.pt").exists()))
 with open("/kaggle/working/evaluacion.txt", "w") as out:
     subprocess.run([sys.executable, "-u", "ML/evaluate.py"], cwd=work, check=True, stdout=out)
 print(open("/kaggle/working/evaluacion.txt").read())

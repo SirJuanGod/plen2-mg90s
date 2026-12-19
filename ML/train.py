@@ -24,7 +24,7 @@ RANK, WORLD = int(os.environ.get("LOCAL_RANK", 0)), int(os.environ.get("WORLD_SI
 DEVICE = f"cuda:{RANK}" if torch.cuda.is_available() else "cpu"
 
 
-def mirror_tables(joints):
+def mirror_tables(joints, tilt):
     def block(names):
         other = [names.index(j.replace("left", "@").replace("right", "left").replace("@", "right")) for j in names]
         return np.array(other), -np.ones(len(names))
@@ -38,9 +38,11 @@ def mirror_tables(joints):
         return np.concatenate(perm), np.concatenate(sign)
 
     vector, spin = ([0, 1, 2], [1, -1, 1]), ([0, 1, 2], [-1, 1, -1])
+    # en ejes del MPU6050 (X = izquierda, Y = abajo, Z = atras) el espejo invierte la inclinacion lateral
+    seen, turn = (vector, spin) if tilt == "vector" else (([0, 1], [1, -1]), ([0, 1, 2], [1, -1, -1]))
     fix, body = block(pi.CORRECTED), block(joints)
     plain = (body[0], np.ones(len(joints)))
-    actor = join([vector, spin] * pi.HISTORY + [fix] * pi.HISTORY + [body] * len(pi.PREVIEW) + [vector])
+    actor = join([seen, turn] * pi.HISTORY + [fix] * pi.HISTORY + [body] * len(pi.PREVIEW) + [seen])
     extra = join([vector, vector, spin, ([0, 1], [1, -1]), ([1, 0], [1, 1]), body, ([0, 1], [1, 1]), plain, plain,
                   ([0], [1]), vector, ([0], [1]), body, ([0], [1])])
     return actor, extra, fix
@@ -48,13 +50,13 @@ def mirror_tables(joints):
 
 class PlenEnv(VecEnv):
 
-    def __init__(self, n, seed):
-        self.env = e = Env(n, TRAIN, seed=seed)
+    def __init__(self, n, seed, tilt):
+        self.env = e = Env(n, TRAIN, seed=seed, tilt=tilt)
         self.num_envs, self.num_actions, self.device, self.cfg = n, len(pi.CORRECTED), DEVICE, {}
         self.max_episode_length = int(e.length.max())
         self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=DEVICE)
         self.tables = [(torch.as_tensor(p, device=DEVICE), torch.as_tensor(s, dtype=torch.float32, device=DEVICE))
-                       for p, s in mirror_tables(e.joints)]
+                       for p, s in mirror_tables(e.joints, tilt)]
         e.focus[:] = RANK % 2 == 1 if WORLD > 1 else np.arange(n) % 2 == 1
         self.quality = np.full(len(e.slots), 0.5)
         self.seen = np.zeros((2, len(e.slots)))
@@ -125,25 +127,25 @@ CONFIG = dict(
     critic=dict(class_name="MLPModel", hidden_dims=[256, 256], activation="elu", obs_normalization=True))
 
 
-def export(runner, path):
+def export(runner, path, mode):
     actor = runner.alg.get_policy()
     norm = actor.obs_normalizer
     linear = [layer for layer in actor.mlp if isinstance(layer, nn.Linear)]
     np.savez(path, mean=norm.mean.cpu().numpy(), std=(norm.std + norm.eps).cpu().numpy(),
              **{f"w{i}": l.weight.detach().cpu().numpy() for i, l in enumerate(linear)},
-             **{f"b{i}": l.bias.detach().cpu().numpy() for i, l in enumerate(linear)})
+             **{f"b{i}": l.bias.detach().cpu().numpy() for i, l in enumerate(linear)}, mode=np.array(mode))
 
 
 class TimeUp(Exception):
     pass
 
 
-def make(envs, seed):
+def make(envs, seed, tilt):
     if DEVICE != "cpu":
         import warp as wp
         wp.set_device(DEVICE)
     torch.manual_seed(seed + 1000 * RANK)
-    env = PlenEnv(envs, seed + 1000 * RANK)
+    env = PlenEnv(envs, seed + 1000 * RANK, tilt)
     runner = OnPolicyRunner(env, CONFIG, log_dir=None, device=DEVICE)
     norm = runner.alg.get_policy().obs_normalizer
     norm.forward = lambda x, f=norm.forward: f(x).clamp(-5, 5)     # igual que pi.Network en la Raspberry
@@ -157,10 +159,11 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--tilt", choices=("vector", "angles"), default="vector", help="entrada de inclinacion de la red")
     args = ap.parse_args()
     out = RUNS / args.name
     out.mkdir(parents=True, exist_ok=True)
-    env, runner = make(args.envs, args.seed)
+    env, runner = make(args.envs, args.seed, args.tilt)
     if args.resume:
         runner.load(str(out / "last.pt"))
     log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
@@ -181,12 +184,12 @@ def main():
 
     def report(it):
         if it % 100 == 99:
-            export(runner, out / "last.npz")
+            export(runner, out / "last.npz", args.tilt)
             runner.save(str(out / "last.pt"))
             state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 12, seed=777)[0].mean())
             if state["valid"] > state["best"]:
                 state["best"] = state["valid"]
-                export(runner, out / "best.npz")
+                export(runner, out / "best.npz", args.tilt)
         t = env.totals
         if it % 20 == 0 or it % 100 == 99:
             steps = max(t["steps"], 1)
@@ -210,10 +213,10 @@ def main():
         pass
     if RANK:
         return
-    export(runner, out / "last.npz")
+    export(runner, out / "last.npz", args.tilt)
     runner.save(str(out / "last.pt"))
     if not (out / "best.npz").exists():
-        export(runner, out / "best.npz")
+        export(runner, out / "best.npz", args.tilt)
     (ROOT / "src" / "pi" / "policy.npz").write_bytes((out / "best.npz").read_bytes())
 
 

@@ -153,7 +153,7 @@ def turn(axis_angle):
 
 
 class Env:
-    def __init__(self, n, slots, seed=0, realism=RANDOM, threads=None, random_start=True, warp=None):
+    def __init__(self, n, slots, seed=0, realism=RANDOM, threads=None, random_start=True, warp=None, tilt="vector"):
         self.n, self.realism, self.rng, self.random_start = n, realism, np.random.default_rng(seed), random_start
         self.model = m = build()
         self.joints = [m.actuator(i).name for i in range(m.nu)]
@@ -190,7 +190,7 @@ class Env:
         self.floor = [m.geom("floor").id, *[m.geom(f"{s}_foot_roll/foot_{s}").id for s in ("left", "right")]]
         self.adr = {s: m.sensor(s).adr[0] for s in ("gyro", "accel", "left_force", "right_force")}
 
-        self.tilt, self.eyes = pi.Tilt(n), pi.Observer(n)
+        self.tilt, self.eyes = pi.Tilt(n), pi.Observer(n, tilt)
         self.k, self.t = np.zeros(n, int), np.zeros(n, int)
         self.sent = np.zeros((n, 8, m.nu))
         self.volt = np.ones(n)

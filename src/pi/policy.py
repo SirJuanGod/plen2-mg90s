@@ -37,17 +37,28 @@ class Tilt:
 
 class Observer:
 
-    def __init__(self, n):
-        self.imu = np.zeros((n, HISTORY, IMU_SIZE))
+    def __init__(self, n, mode="vector"):
+        assert mode in ("vector", "angles"), mode
+        self.mode = mode
+        self.imu = np.zeros((n, HISTORY, IMU_SIZE if mode == "vector" else 5))
         self.action = np.zeros((n, HISTORY, len(CORRECTED)))
 
+    def tilt(self, up):
+        if self.mode == "vector":
+            return up
+        s = up @ SENSOR_TO_ROBOT                                   # ejes del MPU6050: Y abajo, Z atras
+        return np.stack([np.arctan2(s[..., 2], -s[..., 1]), np.arctan2(s[..., 0], -s[..., 1])], -1)
+
+    def spin(self, gyro):
+        return gyro if self.mode == "vector" else gyro @ SENSOR_TO_ROBOT
+
     def reset(self, ids, up):
-        self.imu[ids] = np.concatenate([up, np.zeros_like(up)], -1)[:, None]
+        self.imu[ids] = np.concatenate([self.tilt(up), np.zeros_like(up)], -1)[:, None]
         self.action[ids] = 0
 
     def see(self, up, gyro):
         self.imu = np.roll(self.imu, -1, axis=1)
-        self.imu[:, -1] = np.concatenate([up, np.clip(gyro * 0.25, -3, 3)], -1)
+        self.imu[:, -1] = np.concatenate([self.tilt(up), np.clip(self.spin(gyro) * 0.25, -3, 3)], -1)
 
     def act(self, raw):
         new = SMOOTH * self.action[:, -1] + (1 - SMOOTH) * np.clip(raw, -1, 1)
@@ -57,7 +68,9 @@ class Observer:
 
     def observe(self, preview, up_ref):
         n = len(self.imu)
-        return np.concatenate([self.imu.reshape(n, -1), self.action.reshape(n, -1), preview.reshape(n, -1), (self.imu[:, -1, :3] - up_ref) * 3], -1)
+        ref = self.tilt(up_ref)
+        return np.concatenate([self.imu.reshape(n, -1), self.action.reshape(n, -1), preview.reshape(n, -1),
+                               (self.imu[:, -1, :ref.shape[-1]] - ref) * 3], -1)
 
 
 class Network:
@@ -65,6 +78,7 @@ class Network:
     def __init__(self, path):
         data = np.load(path)
         self.mean, self.std = data["mean"], data["std"]
+        self.mode = str(data["mode"]) if "mode" in data.files else "vector"
         self.layers = [(np.ascontiguousarray(data[f"w{i}"].T), data[f"b{i}"])
                        for i in range(sum(k.startswith("w") for k in data.files))]
 

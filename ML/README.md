@@ -5,6 +5,7 @@
 ```bash
 python ML/train.py --hours 1                 # guarda la mejor red en src/pi/policy.npz
 python ML/train.py --hours 1 --resume        # continúa desde ML/runs/<name>/last.pt
+python ML/train.py --hours 1 --tilt angles   # inclinación en ángulos, en ejes del MPU6050
 torchrun --standalone --nproc_per_node=2 ML/train.py --hours 1
 python ML/evaluate.py                        # postura fija, controlador PD y red con los mismos robots
 python ML/evaluate.py --tune                 # reajusta las ganancias del PD
@@ -12,6 +13,7 @@ python ML/evaluate.py --check                # compara MuJoCo y MuJoCo Warp
 torchrun --standalone --nproc_per_node=2 ML/bench.py --envs 8192
 python ML/test_regresion.py --guardar        # registra las salidas de referencia
 python ML/test_regresion.py                  # verifica que no cambie ningún resultado
+python ML/test_espejo.py                     # verifica la simetría de espejo en los dos modos de entrada
 ```
 
 ## :arrows_counterclockwise: Ciclo de simulación (`env.py`)

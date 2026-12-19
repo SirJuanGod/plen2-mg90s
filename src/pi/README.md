@@ -120,6 +120,13 @@ La pantalla se actualiza en un hilo con su propio acceso al bus y envía solo la
 
 El IMU (MPU6050) va en la shield, dentro de la mochila: X del sensor apunta a la izquierda del robot, Y hacia abajo y Z hacia atrás. Con el robot de pie y quieto, el sensor mide Y = −1 g. La inclinación se estima con el giroscopio, corregido gradualmente con el acelerómetro.
 
+La inclinación llega a la red de una de dos formas, según el modo con que se entrenó (guardado en `policy.npz` y aplicado automáticamente por `Observer`):
+
+| Modo | Entrada de inclinación | Giroscopio |
+|---|---|---|
+| `vector` | Vertical estimada en ejes del robot (3 valores) | Ejes del robot |
+| `angles` | Inclinación adelante/atrás (giro sobre X del sensor) y lateral (giro sobre Z del sensor), en radianes | Ejes del MPU6050 |
+
 Modificar cualquiera de estas constantes requiere reentrenar la red:
 
 | Constante | Significado |

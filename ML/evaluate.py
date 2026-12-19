@@ -35,7 +35,8 @@ def pd(gains):
 
 
 def run(controller, slots, robots=16, realism=RANDOM, seed=123, warp=None):
-    env = Env(len(slots) * robots, slots, seed=seed, realism=realism, random_start=False, warp=warp)
+    env = Env(len(slots) * robots, slots, seed=seed, realism=realism, random_start=False, warp=warp,
+              tilt=getattr(controller, "mode", "vector"))
     env.reset(np.arange(env.n), slots=np.repeat(np.arange(len(env.slots)), robots))
     alive, sums, steps = np.ones(env.n, bool), np.zeros((3, env.n)), np.zeros(env.n)
     for _ in range(env.length.max() - 1):
