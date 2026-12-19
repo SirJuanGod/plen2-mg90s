@@ -228,6 +228,9 @@ class Env:
         up, height, load = np.zeros((*shape, 3)), np.zeros(shape), np.zeros((*shape, 2))
         for k, track in enumerate(self.track):
             for t, pose in enumerate(track):
+                if t and np.array_equal(pose, track[t - 1]):      # 64 % de los fotogramas repiten el anterior
+                    up[k, t], height[k, t], load[k, t] = up[k, t - 1], height[k, t - 1], load[k, t - 1]
+                    continue
                 d.qpos[:7] = [0, 0, 0, 1, 0, 0, 0]
                 d.qpos[self.qadr] = pose
                 mujoco.mj_kinematics(m, d)
