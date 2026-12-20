@@ -162,6 +162,20 @@ def hole_rings(path, h, origin, size, inside):
     return ring.ravel(order="F") & inside
 
 
+def keep_mesh(cfg, h, origin, size):
+    """Superficie de las zonas macizas, un voxel mas gruesa, en mm de la STL: al cortarla con la original da su forma exacta."""
+    from scipy import ndimage
+    from skimage import measure
+    nel = np.round(np.asarray(size) / h).astype(int)
+    keep = np.load(ROOT / cfg["mascaras_npz"])["macizo"].reshape(nel, order="F")
+    keep = np.pad(ndimage.binary_dilation(keep), 1)
+    v, f, _, _ = measure.marching_cubes(keep.astype(float), 0.5, spacing=(h,) * 3)
+    mesh = trimesh.Trimesh(v - 0.5 * h - origin, f)            # indice con relleno i -> centro (i - 1 + 0.5) h
+    mesh.fix_normals()
+    assert mesh.is_watertight and mesh.volume > 0
+    return mesh
+
+
 def build_case(inst, m, loads, h, origin, size, name, folder):
     """Caso de topologia.py para un uso de la pieza. Coordenadas de malla = STL (mm) + origin."""
     g = tp.Grid(size, h)
@@ -453,9 +467,11 @@ def optimize_part(job):
     vf, report, checks = result
     new = trimesh.load(folder / f"{name}_vf{int(vf * 100)}" / f"{name}_vf{int(vf * 100)}_montaje.stl")
     old = trimesh.load(ASSETS / file)
-    if old.is_watertight:                                       # recorta lo que el voxel tapo: agujeros exactos
-        new = trimesh.boolean.intersection([old, new], engine="manifold")
-        assert new.is_watertight and new.volume > 0, file
+    if old.is_watertight:                                       # zonas macizas y agujeros con la forma exacta de la original
+        keep = keep_mesh(cfg, h, origin, size)
+        new = trimesh.boolean.intersection([old, trimesh.boolean.union([new, keep], engine="manifold")], engine="manifold")
+        assert new.is_watertight and 0 < new.volume <= old.volume * (1 + 1e-6), file
+        report["masa_g"] = new.volume * MATERIAL["densidad_g_cm3"] / 1000
     new.export(NEW / file)
     return dict(pieza=file, estado="optimizada", voxel_mm=h, error_voxel=err, fraccion=vf, usos=len(built),
                 notas=cfg["_notas"], interfaces=cfg["_interfaces"], masa_original_g=report["original"]["masa_g"],
