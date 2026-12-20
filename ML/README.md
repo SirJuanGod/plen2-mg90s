@@ -135,7 +135,9 @@ Requiere la CLI `kaggle` con sesión iniciada. `run_uniforme.py` es una variante
 
 | Carpeta | Contenido |
 |---|---|
-| `corrida_angles` | Red principal (modo `angles`, 3 h desde cero): registros, calidad por coreografía y evaluación |
+| `corrida_precision` | Red principal: finetuning de precisión desde el actor de `corrida_angles` |
+| `corrida_angles` | Modo `angles`, 3 h desde cero: registros, calidad por coreografía y evaluación |
+| `corrida_imu`, `corrida_imu_fino` | Modo `imu` desde cero y su continuación |
 | `corrida_vector_continua` | Modo `vector`, continuación de `corrida_2gpu` |
 | `corrida_2gpu` | Red anterior (modo `vector`) |
 | `corrida_uniforme` | Variante con reparto uniforme |
@@ -185,3 +187,5 @@ El finetuning de precisión (`corrida_precision`, `comparacion_precision.npz`) p
 | De pie, nunca vistas | 94.1 % | 94.4 % |
 
 En robots de pie pierde 1.4 pts frente a `angles` (IC 95 % [−2.7, −0.2], p = 0.035). La validación interna llegó al 95.5 %, pero esa cifra sirve para elegir la red y queda sesgada hacia arriba; en la evaluación en GPU marcó 94.0 % y 82.2 %.
+
+Se adopta como `src/pi/policy.npz` por la precisión del movimiento, aceptando esa pérdida en robots de pie.
