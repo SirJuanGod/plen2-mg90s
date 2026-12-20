@@ -1,0 +1,30 @@
+{
+  "nombre": "mensula",
+  "_nota": "Caso de ejemplo: ménsula en voladizo que sostiene un servo. La carga es ilustrativa y debe reemplazarse por las de la simulación del robot.",
+  "tamano_mm": [40, 20, 24],
+  "voxel_mm": 1.0,
+  "material": {
+    "_fuente": "PLA impreso, valores conservadores por la anisotropía entre capas; confirmar con ensayos o la hoja del filamento",
+    "E_MPa": 2300,
+    "nu": 0.35,
+    "resistencia_MPa": 30,
+    "densidad_g_cm3": 1.24
+  },
+  "fijos": [{"caja_mm": [[0, 0, 0], [0, 20, 24]], "ejes": "xyz"}],
+  "cargas": [{"_fuente": "par de bloqueo MG90S de 0.22 N*m sobre un brazo de 20 mm = 11 N, hacia abajo",
+              "caja_mm": [[38, 6, 20], [40, 14, 24]], "fuerza_N": [0, 0, -11]}],
+  "solido": [[[36, 4, 18], [40, 16, 24]]],
+  "vacio": [],
+  "fraccion_volumen": 0.25,
+  "penalizacion": 3.0,
+  "radio_filtro_mm": 1.5,
+  "paso_maximo": 0.2,
+  "iteraciones_max": 60,
+  "tolerancia": 0.01,
+  "umbral": 0.5,
+  "seguridad": {
+    "_fuente": "uso educativo: paredes de al menos 2 mm (sin bordes cortantes ni piezas que se rompan en trozos pequeños) y margen x3 frente a golpes",
+    "espesor_minimo_mm": 2.0,
+    "factor_seguridad_minimo": 3.0
+  }
+}
