@@ -118,7 +118,7 @@ def mirror(env, obs=None, actions=None):
 
 CONFIG = dict(
     num_steps_per_env=24, save_interval=10 ** 9, obs_groups={"actor": ["policy"], "critic": ["policy", "privileged"]},
-    algorithm=dict(class_name="PPO", num_learning_epochs=4, num_mini_batches=4, clip_param=0.2, gamma=0.985, lam=0.95,
+    algorithm=dict(class_name="PPO", optimizer="adamw", num_learning_epochs=4, num_mini_batches=4, clip_param=0.2, gamma=0.985, lam=0.95,
                    value_loss_coef=1.0, entropy_coef=0.002, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
                    desired_kl=0.012, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
     actor=dict(class_name="MLPModel", hidden_dims=[256, 128], activation="elu", obs_normalization=True,

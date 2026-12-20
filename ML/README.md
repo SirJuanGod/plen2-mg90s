@@ -77,6 +77,7 @@ flowchart LR
   | Articulaciones | Ángulo, velocidad, error de seguimiento, orden pendiente y esfuerzo de los 18 servos |
   | Recompensa | Los 10 términos del paso y el tiempo restante de la coreografía |
   | Robot aleatorio | Velocidad, par, holgura, retardo, rigidez, armadura y cero de cada servo; masa de cada pieza; masa y centro de masa del torso; fricción y dureza del suelo; montaje y sesgos del IMU; fuente de alimentación y voltaje |
+- **Optimizador:** AdamW (`optimizer="adamw"`, decaimiento de pesos 0.01 por defecto de PyTorch).
 - **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.012.
 - **Parada temprana:** la red se valida cada 100 iteraciones; tras 10 validaciones seguidas (1000 iteraciones) sin superar la mejor, el entrenamiento se detiene (`--patience`).
 - **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.002.
