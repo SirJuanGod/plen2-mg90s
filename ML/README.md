@@ -81,7 +81,8 @@ flowchart LR
 - **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.012.
 - **Parada temprana:** la red se valida cada 100 iteraciones; tras 10 validaciones seguidas (1000 iteraciones) sin superar la mejor, el entrenamiento se detiene (`--patience`).
 - **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.002.
-- **Finetuning:** `--finetune` carga solo el actor de un checkpoint; durante las primeras 100 iteraciones el actor queda congelado y solo aprende el crítico, que parte de cero porque la recompensa y sus entradas pueden haber cambiado.
+- **Finetuning:** `--finetune` carga solo el actor de un checkpoint; durante las primeras 100 iteraciones el actor queda congelado y solo aprende el crítico, que parte de cero porque la recompensa y sus entradas pueden haber cambiado. Con `--resume --warmup N` se congela el actor N iteraciones para que el crítico se adapte a una recompensa modificada.
+- **Validación:** cada 100 iteraciones, 32 robots por coreografía de entrenamiento con semilla fija. Al continuar (`--resume` o `--finetune`), la red de partida se valida primero y es la referencia de `best.npz`; una red nueva solo la reemplaza si la supera en más de 0.3 pts.
 
 #### Recompensa por paso (`Env._score`)
 
@@ -92,13 +93,13 @@ flowchart LR
 | `steady` | 0.5 | Giro lento del torso |
 | `height` | 0.4 | Altura del torso frente a la coreografía |
 | `stepping` | 0.5 | Reparto de carga entre los pies frente a la coreografía |
-| `style` | 0.6 | Corrección pequeña sobre la coreografía |
+| `style` | 0.6 | Corrección pequeña sobre la coreografía; se relaja con la inclinación, `× exp(-(ángulo/0.25)²)` |
 | `jerk` | −0.25 | Cambios bruscos de la corrección |
 | `slip` | −0.3 | Pie de apoyo que resbala |
 | `effort` | −0.1 | Par de los servos |
 | `impact` | −0.1 | Golpes contra el suelo |
 
-Una caída (torso a más de 50° o por debajo del 55 % de la altura de referencia) vale −20 y termina el episodio. Para el finetuning de precisión se pasó de −8 a −20, de 0.20 a 0.15 rad en `posture` y de −0.15 a −0.25 en `jerk`: con −8 una caída costaba menos que dos pasos de recompensa.
+Fuera de esos términos se suma `0.5·exp(-(ángulo/0.5)²)` (`UPRIGHT`), que sigue guiando entre 15° y 50°, donde `posture` ya vale casi cero. Una caída (torso a más de 50° o por debajo del 55 % de la altura de referencia) vale −20 y termina el episodio. Para el finetuning de precisión se pasó de −8 a −20, de 0.20 a 0.15 rad en `posture` y de −0.15 a −0.25 en `jerk`: con −8 una caída costaba menos que dos pasos de recompensa.
 - **Varias GPU:** con `torchrun`, cada GPU simula robots distintos y los gradientes se promedian.
 - **Reparto de coreografías:** la primera GPU practica todas por igual; la segunda dedica más robots a las de menor calidad, con un máximo del 10 % por coreografía.
 - **Selección de la red:** se valida cada 100 iteraciones y se conserva la que termina de pie más veces.

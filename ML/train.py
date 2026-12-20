@@ -138,6 +138,10 @@ def export(runner, path, mode):
 WARMUP = 100
 
 
+def validate(path):
+    return float(run(pi.Network(path), TRAIN, 32, seed=777)[0].mean())
+
+
 class TimeUp(Exception):
     pass
 
@@ -163,6 +167,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--warmup", type=int, help=f"iteraciones con el actor congelado (por defecto {WARMUP} con --finetune, 0 si no)")
     ap.add_argument("--finetune", help="checkpoint .pt del que se toma solo el actor; el critico se entrena solo las primeras 100 iteraciones")
     ap.add_argument("--tilt", choices=tuple(pi.IMU_SIZES), default="vector", help="entrada de inclinacion de la red")
     args = ap.parse_args()
@@ -170,10 +175,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     env, runner = make(args.envs, args.seed, args.tilt)
     if args.resume:
-        runner.load(str(out / "last.pt"))
+        runner.load(str(out / "last.pt"), map_location=DEVICE)
     if args.finetune:                                          # el critico viejo no sirve: otra recompensa y otras entradas
         runner.load(args.finetune, load_cfg={"actor": True}, map_location=DEVICE)
-        runner.alg.get_policy().requires_grad_(False)
+    warmup = WARMUP if args.warmup is None and args.finetune else args.warmup or 0
+    runner.alg.get_policy().requires_grad_(not warmup)
     first = -1 if runner.current_learning_iteration is None else runner.current_learning_iteration
     log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
     log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
@@ -183,7 +189,7 @@ def main():
 
     def every(runner, it, losses, stats):
         env.level()
-        if args.finetune and it - first == WARMUP:
+        if warmup and it - first == warmup:
             runner.alg.get_policy().requires_grad_(True)
         if RANK == 0:
             report(it)
@@ -198,8 +204,8 @@ def main():
         if it % 100 == 99:
             export(runner, out / "last.npz", args.tilt)
             runner.save(str(out / "last.pt"))
-            state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 12, seed=777)[0].mean())
-            if state["valid"] > state["best"]:
+            state["valid"] = validate(out / "last.npz")
+            if state["valid"] > state["best"] + 0.003:              # menos que eso es ruido de validacion
                 state["best"], state["stale"] = state["valid"], 0
                 export(runner, out / "best.npz", args.tilt)
             else:
@@ -220,6 +226,10 @@ def main():
                   "  ".join(f"{env.env.slots[k]} {env.quality[k]:.2f}" for k in worst), flush=True)
             t.update(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
 
+    if (args.resume or args.finetune) and not RANK:            # sin esto la primera validacion reemplaza a la red de partida
+        export(runner, out / "best.npz", args.tilt)
+        state["best"] = state["valid"] = validate(out / "best.npz")
+        print(f"red de partida: de pie {state['best']:.1%}", flush=True)
     runner.iteration_callbacks.append(every)
     try:
         runner.learn(10 ** 9)

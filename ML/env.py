@@ -37,6 +37,7 @@ PWM = np.radians(20000 / 4096 / plen.US_PER_DEG)
 WEIGHTS = dict(posture=2.0, balance=1.0, steady=0.5, height=0.4, stepping=0.5, style=0.6,
                jerk=-0.25, slip=-0.3, effort=-0.1, impact=-0.1)
 FALL = -20.0
+UPRIGHT = 0.5                                                  # guia amplia entre 15 y 50 grados, fuera de terms
 
 
 def build():
@@ -411,14 +412,14 @@ class Env:
             steady=np.exp(-((self.qvel[:, 3:5] / 1.5) ** 2).sum(-1)),
             height=np.exp(-((self.height - self.height_ref[ref]) / 0.015) ** 2),
             stepping=1 - np.abs(self.load / self.load.sum(-1, keepdims=True).clip(0.1) - self.load_ref[ref]).mean(-1),
-            style=np.exp(-(now ** 2).mean(-1) / 0.15),
+            style=np.exp(-(now ** 2).mean(-1) / 0.15) * np.exp(-(angle / 0.25) ** 2),   # inclinado puede corregir mas
             jerk=((now - last) ** 2).sum(-1) * 2 + ((now - 2 * last + older) ** 2).sum(-1),
             slip=np.clip((move * touch).sum(-1) / 0.1, 0, 3),
             effort=(effort ** 2).mean(-1),
             impact=np.clip(self.load.sum(-1) - 1.6, 0, 3))
         self.prev[:, 1], self.prev[:, 0] = last, now
         self.last_sole[:] = sole
-        reward = sum(WEIGHTS[key] * value for key, value in self.terms.items())
+        reward = sum(WEIGHTS[key] * value for key, value in self.terms.items()) + UPRIGHT * np.exp(-(angle / 0.5) ** 2)
         fell = (angle > np.radians(50)) | (self.height < 0.55 * self.height_ref[ref]) | ~np.isfinite(reward)
         reward = np.where(fell, FALL, np.nan_to_num(reward))
         done = self.t >= self.length[self.k] - 1
