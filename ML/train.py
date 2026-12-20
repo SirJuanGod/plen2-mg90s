@@ -155,6 +155,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--hours", type=float, default=1.0)
     ap.add_argument("--iters", type=int, default=0, help="iteraciones maximas de esta corrida (0: solo limite de tiempo)")
+    ap.add_argument("--patience", type=int, default=10, help="validaciones seguidas sin mejora antes de parar (0: nunca)")
     ap.add_argument("--envs", type=int, default=512 if DEVICE == "cpu" else 4096, help="robots por GPU")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
@@ -171,13 +172,14 @@ def main():
     log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
     levels = csv.writer(open(os.devnull if RANK else out / "calidad.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
     levels.writerow(["iteracion", *env.env.slots])
-    start, state = time.time(), dict(best=-1.0, valid=0.0)
+    start, state = time.time(), dict(best=-1.0, valid=0.0, stale=0)
 
     def every(runner, it, losses, stats):
         env.level()
         if RANK == 0:
             report(it)
-        stop = torch.tensor(time.time() - start > args.hours * 3600 or 0 < args.iters <= it - first, dtype=torch.int, device=DEVICE)
+        stop = torch.tensor(time.time() - start > args.hours * 3600 or 0 < args.iters <= it - first
+                            or 0 < args.patience <= state["stale"], dtype=torch.int, device=DEVICE)
         if runner.is_distributed:                              # si uno para solo, el otro se queda esperandolo
             torch.distributed.broadcast(stop, src=0)
         if stop:
@@ -189,8 +191,10 @@ def main():
             runner.save(str(out / "last.pt"))
             state["valid"] = float(run(pi.Network(out / "last.npz"), TRAIN, 12, seed=777)[0].mean())
             if state["valid"] > state["best"]:
-                state["best"] = state["valid"]
+                state["best"], state["stale"] = state["valid"], 0
                 export(runner, out / "best.npz", args.tilt)
+            else:
+                state["stale"] += 1
         t = env.totals
         if it % 20 == 0 or it % 100 == 99:
             steps = max(t["steps"], 1)
