@@ -151,3 +151,5 @@ El modo `imu` (176 entradas: ángulos, giro y aceleración del MPU6050) se entre
 | `imu` − `vector` anterior | +2.5 pts | [−0.5, +5.8] | 0.14 |
 
 `imu` queda en 89.9 % (entrenamiento) y 93.1 % (nunca vistas), con 98 % en el robot ideal. Ninguna diferencia es significativa, así que se conserva `angles`. La aceleración no aportó información útil con este presupuesto de entrenamiento; en la evaluación en GPU corrigió con menos amplitud (3.1° de media).
+
+Una continuación de 500 iteraciones de `imu` con KL objetivo 0.008 y entropía 0.001 (`corrida_imu_fino`, `comparacion_imu_fino.npz`) bajó la exploración (std de 0.13 a 0.09) y subió la recompensa, pero no la tasa de robots de pie: 89.3 % en entrenamiento y 92.8 % en nunca vistas. Frente a `angles` queda en −2.3 pts (IC 95 % [−4.5, −0.4], p = 0.023), y frente a `imu` sin refinar en −0.6 pts (p = 0.14). Se conserva `angles`.
