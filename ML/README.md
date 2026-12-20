@@ -98,6 +98,7 @@ flowchart LR
 | `slip` | −0.3 | Pie de apoyo que resbala |
 | `effort` | −0.1 | Par de los servos |
 | `impact` | −0.1 | Golpes contra el suelo |
+| `drift` | 0.4 | `exp(-(I/0.08)²)`, con `I` la integral con olvido de la inclinación: `I ← λ·I + (1−λ)·ángulo`, `λ = exp(−dt/1 s)`. Castiga la deriva lenta que `posture` no ve; `I` vuelve a 0 en cada reinicio y entra al crítico (311 valores), así que los checkpoints anteriores se continúan con `--finetune`, no con `--resume`. Prueba: `python ML/test_deriva.py` |
 
 Fuera de esos términos se suma `0.5·exp(-(ángulo/0.5)²)` (`UPRIGHT`), que sigue guiando entre 15° y 50°, donde `posture` ya vale casi cero. Una caída (torso a más de 50° o por debajo del 55 % de la altura de referencia) vale −20 y termina el episodio. Para el finetuning de precisión se pasó de −8 a −20, de 0.20 a 0.15 rad en `posture` y de −0.15 a −0.25 en `jerk`: con −8 una caída costaba menos que dos pasos de recompensa.
 - **Varias GPU:** con `torchrun`, cada GPU simula robots distintos y los gradientes se promedian.

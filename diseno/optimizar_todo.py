@@ -435,6 +435,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cargas", type=Path, required=True)
     ap.add_argument("--procesos", type=int, required=True)
+    ap.add_argument("--solo", nargs="+", help="reprocesar solo estas STL (rutas dentro de assets/); el resto del resumen se conserva")
     args = ap.parse_args()
     LOADS = args.cargas
     files = sorted({i["file"] for i in ALL})
@@ -449,8 +450,12 @@ def main():
         (NEW / f).parent.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     print(f"{len(files)} STL: {len(primary)} se optimizan, {len(mirrors)} son espejos", flush=True)
-    jobs = [(f, [i for i in ALL if i["file"] == f]) for f in primary]
+    jobs = [(f, [i for i in ALL if i["file"] == f]) for f in primary if not args.solo or f in args.solo]
+    assert not args.solo or len(jobs) == len(args.solo), "alguna STL de --solo no existe o es un espejo"
     results = []
+    if args.solo:                                              # conservar lo ya hecho; los espejos se rehacen abajo
+        done = {j[0] for j in jobs} | set(mirrors)
+        results = [r for r in json.loads((OUT / "resumen.json").read_text()) if r["pieza"] not in done]
     with Pool(args.procesos, initializer=_init, initargs=(LOADS,)) as pool:
         for r in pool.imap_unordered(optimize_part, jobs):
             results.append(r)

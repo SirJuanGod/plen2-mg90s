@@ -146,6 +146,10 @@ class Problem:
         assert not (self.solid & self.void).any(), "una zona es solida y vacia a la vez"
         active = np.zeros(g.nnode.prod(), bool)                # nodos de algun elemento no vacio
         active[(g.edof[~self.void, ::3] // 3).ravel()] = True
+        self.islands = self._drop_floating(active)             # material sin camino a un apoyo: sistema singular
+        if self.islands:
+            active[:] = False
+            active[(g.edof[~self.void, ::3] // 3).ravel()] = True
         cases = cfg.get("casos_carga", [{"nombre": "unico", "cargas": cfg.get("cargas")}])
         self.case_names = [c["nombre"] for c in cases]
         self.F = np.zeros((g.ndof, len(cases)))
@@ -181,6 +185,20 @@ class Problem:
         e = g.edof[self.act]
         self.iK, self.jK = np.kron(e, np.ones((24, 1), int)).ravel(), np.kron(e, np.ones((1, 24), int)).ravel()
 
+    def _drop_floating(self, active):
+        """Pasa a vacio las partes del dominio que no tocan ningun apoyo; devuelve cuantos elementos quito."""
+        from scipy.ndimage import label
+        g = self.grid
+        lab = label(g.as_volume(~self.void), structure=np.ones((3, 3, 3)))[0].ravel(order="F")
+        fixed = np.zeros(g.nnode.prod(), bool)
+        for fix in self.cfg["fijos"]:
+            fixed[self.region_nodes(fix, active)] = True
+        touching = fixed[g.edof[:, ::3] // 3].any(1) & ~self.void
+        drop = ~self.void & ~np.isin(lab, np.unique(lab[touching]))
+        self.void |= drop
+        self.solid &= ~self.void
+        return int(drop.sum())
+
     def region_elements(self, region):
         """Una region es una caja [[lo], [hi]] / {"caja_mm": ...} o {"mascara": nombre} del archivo mascaras_npz."""
         if isinstance(region, dict) and "mascara" in region:
@@ -212,7 +230,7 @@ class Problem:
             for i in range(f.shape[1]):
                 residuals = []
                 x0 = None if self.last is None else self.last[:, i]
-                sol[:, i] = ml.solve(f[:, i], x0=x0, tol=CG_TOL, accel="cg", maxiter=2000, residuals=residuals)
+                sol[:, i] = ml.solve(f[:, i], x0=x0, tol=CG_TOL, accel="cg", maxiter=10000, residuals=residuals)
                 assert residuals[-1] <= CG_TOL * np.linalg.norm(f[:, i]) * 1.01, f"el solver no convergio: {residuals[-1]:.2e}"
             self.last = sol
         u = np.zeros((self.grid.ndof, f.shape[1]))
@@ -363,6 +381,9 @@ def export_surface(grid, phys, threshold, path):
     vol = np.pad(grid.as_volume(phys), 1)                      # borde vacio para cerrar la malla
     verts, faces, _, _ = marching_cubes(vol, threshold, spacing=(grid.h,) * 3)
     mesh = trimesh.Trimesh(verts - 0.5 * grid.h, faces)        # centro del voxel 0 en h/2
+    if not mesh.is_watertight:                                 # puntos de silla de marching cubes: vertices repetidos
+        mesh.merge_vertices()
+        trimesh.repair.fill_holes(mesh)
     assert mesh.is_watertight, "la superficie no es cerrada"
     mesh.fix_normals()                                         # marching cubes puede dejar las normales hacia dentro
     assert mesh.volume > 0, "volumen no positivo: normales invertidas"
@@ -403,6 +424,8 @@ def main():
     log = lambda s: (print(s, flush=True), lines.append(s))
     prob = Problem(cfg)
     log(f"malla {tuple(int(n) for n in prob.grid.nel)} = {prob.grid.nel.prod()} elementos, {prob.grid.ndof} grados de libertad")
+    if prob.islands:
+        log(f"AVISO: {prob.islands} elementos del dominio no tocan ningun apoyo y se dejan fuera")
     phys, history = optimize(prob, log)
     mesh = export_surface(prob.grid, phys, cfg["umbral"], out / f"{cfg['nombre']}.stl")
     solid, report = check_design(prob, mesh)

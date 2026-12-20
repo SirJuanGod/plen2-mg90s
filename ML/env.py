@@ -35,7 +35,9 @@ VOLT, STALL = 5.0, 0.75
 PWM = np.radians(20000 / 4096 / plen.US_PER_DEG)
 
 WEIGHTS = dict(posture=2.0, balance=1.0, steady=0.5, height=0.4, stepping=0.5, style=0.6,
-               jerk=-0.25, slip=-0.3, effort=-0.1, impact=-0.1)
+               jerk=-0.25, slip=-0.3, effort=-0.1, impact=-0.1, drift=0.4)
+DRIFT_TAU = 1.0                                                # s: memoria de la integral de inclinacion
+DRIFT_SIGMA = 0.08                                             # rad: inclinacion media aceptada (~4.6 grados)
 FALL = -20.0
 UPRIGHT = 0.5                                                  # guia amplia entre 15 y 50 grados, fuera de terms
 
@@ -200,6 +202,7 @@ class Env:
         self.focus = np.zeros(n, bool)
         self.prev = np.zeros((n, 2, len(self.fix)))
         self.last_sole = np.zeros((n, 2, 3))
+        self.drift = np.zeros(n)                               # integral con olvido de la inclinacion (rad)
         self.reset(np.arange(n))
         self._score(np.zeros((n, len(self.fix))))             # define terms, load, off y height para critic()
 
@@ -281,6 +284,7 @@ class Env:
         self.sent[ids] = pose[:, None]
         self.b.forward(ids)
         self.prev[ids] = 0
+        self.drift[ids] = 0
         self.last_sole[ids] = self.site[np.ix_(ids, self.sole)]
         self.tilt.reset(ids, up * pi.G)
         self.eyes.reset(ids, up)
@@ -406,6 +410,8 @@ class Env:
         now, (last, older) = action / pi.MAX_FIX, (self.prev[:, 0], self.prev[:, 1])
         move = np.linalg.norm((sole - self.last_sole)[..., :2], axis=-1) / pi.DT
         effort = self.force / self.limit[:, :, 1]
+        lam = np.exp(-pi.DT / DRIFT_TAU)                       # I_t = lam I_(t-1) + (1 - lam) angulo_t: acotada por el maximo
+        self.drift = lam * self.drift + (1 - lam) * angle
         self.terms = dict(
             posture=np.exp(-(angle / 0.15) ** 2),
             balance=np.exp(-(outside / 0.012) ** 2),
@@ -416,7 +422,8 @@ class Env:
             jerk=((now - last) ** 2).sum(-1) * 2 + ((now - 2 * last + older) ** 2).sum(-1),
             slip=np.clip((move * touch).sum(-1) / 0.1, 0, 3),
             effort=(effort ** 2).mean(-1),
-            impact=np.clip(self.load.sum(-1) - 1.6, 0, 3))
+            impact=np.clip(self.load.sum(-1) - 1.6, 0, 3),
+            drift=np.exp(-(self.drift / DRIFT_SIGMA) ** 2))   # deriva lenta que posture no castiga; va al critico
         self.prev[:, 1], self.prev[:, 0] = last, now
         self.last_sole[:] = sole
         reward = sum(WEIGHTS[key] * value for key, value in self.terms.items()) + UPRIGHT * np.exp(-(angle / 0.5) ** 2)
