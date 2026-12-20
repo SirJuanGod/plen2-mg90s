@@ -5,14 +5,16 @@
 
 Para cada pieza (cada STL que usa plen2.xml) arma un caso de topologia.py automaticamente:
   - dominio: la propia STL, asi la pieza nueva encaja donde iba la vieja;
-  - macizo: el material cerca de los ejes de las articulaciones que la cruzan (cilindros) y el que toca a otras
-    piezas o servos del mismo cuerpo o de los vecinos (superficies de montaje, tornillos);
+  - macizo: el material cerca de los ejes de las articulaciones que la cruzan (cilindros), el que toca a otras
+    piezas o servos del mismo cuerpo o de los vecinos (superficies de montaje) y el que rodea cualquier agujero o
+    alojamiento (tornillos, cuernos y cajas de servo); los agujeros libres llevan la fuerza del apoyo repartida;
   - apoyo: el eje de la articulacion del propio cuerpo; si no lo cruza, el de un hijo (en el torso, el lado de las
     piernas); si no cruza ninguno, las superficies de contacto;
   - cargas: las de MuJoCo en los otros ejes, en la planta del pie si toca el suelo, o, si no hay otra, el peso
     propio con 3 g en cada eje. Un caso por componente (Fx, Fy, Fz, Tx, Ty, Tz) con su percentil 99.9.
 Prueba fraccion de volumen 0.5 y 0.7; acepta la primera que cumple el factor de seguridad en todos los usos de la
-pieza y no deja piezas sueltas. Si ninguna cumple, copia la original. Las piezas espejo se obtienen reflejando.
+pieza y no deja piezas sueltas. La STL nueva es la interseccion exacta con la original, asi ningun agujero queda
+tapado por el voxel. Si ninguna cumple, copia la original. Las piezas espejo se obtienen reflejando.
 """
 import argparse
 import json
@@ -21,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import time
+import types
 import xml.etree.ElementTree as ET
 from multiprocessing import Pool
 from pathlib import Path
@@ -50,6 +53,8 @@ AXIS_MIN_ELEMENTS = 8                 # menos elementos: el eje no cruza la piez
 JOINT_NEAR_M = 0.020                  # un vecino cuyo centro esta a menos de esto de un eje transmite su carga
 CONTACT_MM = 0.75                     # distancia a otra pieza que cuenta como superficie de montaje
 FLOOR_M = 0.001                       # piezas a menos de esto del punto mas bajo del robot tocan el suelo
+HOLE_RING_MM = 2.0                    # material a menos de esto de un agujero o alojamiento (tornillos, cuernos, servos)
+HOLE_FINE_MM = 0.25                   # voxel para encontrar los agujeros: los de tornillo miden ~2 mm
 SOLE_MM = 1.0                         # espesor de la planta del pie
 INERTIA_G = 3.0                       # peso propio con 3 g cuando la pieza no lleva otra carga
 G = 9.81
@@ -128,6 +133,33 @@ def grid_for(path):
             return fits[-1]
     assert fits, f"{path}: ninguna malla cabe en memoria"
     return fits[-1]
+
+
+def hole_rings(path, h, origin, size, inside):
+    """Voxeles de la malla del caso a menos de HOLE_RING_MM de un agujero de la STL.
+
+    Agujero: vacio rodeado de material en algun corte plano x, y o z (tornillos, ejes, cuernos de servo,
+    alojamientos de servos). Se buscan con voxel fino si la STL es cerrada; si no, con el del caso."""
+    from scipy import ndimage
+    part = trimesh.load(path)
+    nel = np.round(np.asarray(size) / h).astype(int)
+    hf = HOLE_FINE_MM if part.is_watertight else h
+    r = int(round(h / hf))
+    assert abs(r * hf - h) < 1e-9, (h, hf)
+    fine = types.SimpleNamespace(h=hf, nel=nel * r)
+    solid = (tp.inside_grid(part.apply_translation(origin), fine) if r > 1 else inside).reshape(nel * r, order="F")
+    plane = [np.zeros((3, 3, 3), bool) for _ in range(3)]
+    holes = np.zeros_like(solid)
+    for ax, st in enumerate(plane):                            # conectividad solo dentro del corte normal a ax
+        idx = [slice(None)] * 3
+        idx[ax] = 1
+        st[tuple(idx)] = ndimage.generate_binary_structure(2, 1)
+        holes |= ndimage.binary_fill_holes(solid, st) & ~solid
+    if not holes.any():
+        return np.zeros(len(inside), bool)
+    ring = solid & (ndimage.distance_transform_edt(~holes) * hf <= HOLE_RING_MM)
+    ring = ring.reshape(nel[0], r, nel[1], r, nel[2], r).any((1, 3, 5))   # voxel del caso con algo de anillo
+    return ring.ravel(order="F") & inside
 
 
 def build_case(inst, m, loads, h, origin, size, name, folder):
@@ -271,6 +303,21 @@ def build_case(inst, m, loads, h, origin, size, name, folder):
             own = (series("fuerza", inst["body"], "propio"), series("par", inst["body"], "propio"))
             loaded = [("contacto_carga", rest, *own, False, False)]
             note.append("toda la carga de la articulacion del cuerpo pasa del apoyo a los otros contactos (conservador)")
+    rings = hole_rings(path, h, origin, size, inside)
+    masks["agujeros"] = rings
+    if fixed or big:                                            # cada agujero libre lleva la carga del apoyo: debe seguir unido
+        from scipy import ndimage
+        used = np.any([it[1] for it in fixed + loaded] + [masks.get("contacto_apoyo", np.zeros(len(pts), bool))], 0)
+        lab, n = ndimage.label((rings & ~used).reshape(g.nel, order="F"), np.ones((3, 3, 3)))
+        lab = lab.ravel(order="F")
+        src = fixed[0][2] if fixed else series("fuerza", inst["body"], "propio")
+        big_rings = [k for k in range(1, n + 1) if (lab == k).sum() >= AXIS_MIN_ELEMENTS]
+        for k in big_rings:                                     # la fuerza del apoyo repartida entre los agujeros libres
+            masks[f"agujero_{k}"] = lab == k
+            loaded.append((f"agujero_{k}", lab == k, src / len(big_rings), np.zeros((1, 3)), False, False))
+        if big_rings:
+            note.append(f"{len(big_rings)} agujeros o alojamientos libres: macizos a {HOLE_RING_MM} mm y con la fuerza "
+                        "del apoyo repartida entre ellos")
     if fixed and loaded:                                        # peso de lo que cuelga (cabeza, mochila, servos) x 3 g
         used = np.any([it[1] for it in fixed + loaded], 0)
         for gname, mask in hanging:
@@ -302,7 +349,7 @@ def build_case(inst, m, loads, h, origin, size, name, folder):
         cases = [{"nombre": f"inercia_{a}", "cargas": [{"mascara": "todo", "fuerza_N": [weight if i == k else 0.0 for i in range(3)]}]}
                  for k, a in enumerate("xyz")]
         note.append(f"sin otra carga: peso propio con {INERTIA_G} g en cada eje")
-    solid_mask = contact | sole | np.any([it[1] for it in interfaces] or [np.zeros(len(pts), bool)], 0)
+    solid_mask = contact | sole | rings | np.any([it[1] for it in interfaces] or [np.zeros(len(pts), bool)], 0)
     masks["macizo"] = solid_mask
     folder.mkdir(parents=True, exist_ok=True)
     npz = folder / f"mascaras_{name}.npz"
@@ -373,8 +420,7 @@ def optimize_part(job):
     built.sort(key=lambda t: -severity(t[1]))                     # el uso mas cargado manda; los otros se verifican
     inst, cfg, solid_frac = built[0]
     result = None
-    for vf in FRACTIONS:
-        vf = max(vf, round(solid_frac + 0.1, 2))
+    for vf in sorted({max(v, round(solid_frac + 0.1, 2)) for v in FRACTIONS}):
         if vf >= 0.95:
             log.append(f"zonas macizas = {solid_frac:.0%} de la pieza: no queda que quitar")
             break
@@ -405,7 +451,12 @@ def optimize_part(job):
         shutil.copy(ASSETS / file, NEW / file)
         return dict(pieza=file, estado="original: ninguna fraccion cumple", detalle=log)
     vf, report, checks = result
-    shutil.copy(folder / f"{name}_vf{int(vf * 100)}" / f"{name}_vf{int(vf * 100)}_montaje.stl", NEW / file)
+    new = trimesh.load(folder / f"{name}_vf{int(vf * 100)}" / f"{name}_vf{int(vf * 100)}_montaje.stl")
+    old = trimesh.load(ASSETS / file)
+    if old.is_watertight:                                       # recorta lo que el voxel tapo: agujeros exactos
+        new = trimesh.boolean.intersection([old, new], engine="manifold")
+        assert new.is_watertight and new.volume > 0, file
+    new.export(NEW / file)
     return dict(pieza=file, estado="optimizada", voxel_mm=h, error_voxel=err, fraccion=vf, usos=len(built),
                 notas=cfg["_notas"], interfaces=cfg["_interfaces"], masa_original_g=report["original"]["masa_g"],
                 masa_nueva_g=report["masa_g"], factor_seguridad=report["factor_seguridad"],

@@ -16,9 +16,9 @@ from scipy.sparse.linalg import spsolve
 
 import pyamg
 
-DIRECT_MAX_DOF = 20000                                         # por encima, gradiente conjugado con multimalla
+DIRECT_MAX_DOF = 150000                                        # SuperLU: 25k gdl en 1.4 s; por encima, gradiente conjugado con multimalla
 CG_TOL = 1e-8                                                  # residuo relativo del gradiente conjugado
-E_MIN_RATIO = 1e-9                                             # rigidez del vacio, evita una matriz singular
+E_MIN_RATIO = 1e-6                                             # rigidez del vacio: con 1e-9 el gradiente conjugado no converge
 GAUSS = np.array([-1, 1]) / np.sqrt(3)
 CORNERS = np.array([[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
                     [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]])
