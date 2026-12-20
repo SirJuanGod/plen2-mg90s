@@ -81,6 +81,24 @@ def amg_matches_direct():
     print(f"multimalla frente a directo: error relativo {err:.1e}")
 
 
+def stl_check():
+    """Una caja que cubre la barra a traccion da la solucion analitica; dos cajas separadas son una pieza suelta."""
+    import trimesh
+    L, b, F = 30.0, 6.0, 120.0
+    prob = tp.Problem(case([L, b, b], 1.0,
+                           [{"caja_mm": [[0, 0, 0], [0, b, b]], "ejes": "x"},
+                            {"caja_mm": [[0, 0, 0], [L, 0, b]], "ejes": "y"},
+                            {"caja_mm": [[0, 0, 0], [L, b, 0]], "ejes": "z"}],
+                           [{"caja_mm": [[L, 0, 0], [L, b, b]], "fuerza_N": [F, 0, 0]}]))
+    bar = trimesh.creation.box(bounds=[[0, 0, 0], [L, b, b]])
+    solid, rep = tp.check_design(prob, bar)
+    assert solid.all() and rep["piezas_sueltas"] == 0
+    assert np.isclose(rep["von_mises_max_MPa"], F / b ** 2, rtol=1e-6) and np.isclose(rep["volumen_mm3"], L * b * b)
+    loose = trimesh.util.concatenate([bar, trimesh.creation.box(bounds=[[0, 0, 10], [2, 2, 12]])])
+    assert tp.check_design(prob, loose)[1]["piezas_sueltas"] == 1
+    print(f"STL: von Mises {rep['von_mises_max_MPa']:.4f} MPa = F/A, volumen {rep['volumen_mm3']:.1f} mm3, pieza suelta detectada")
+
+
 def filter_is_symmetric():
     H, Hs = tp.density_filter(tp.Grid([6, 5, 4], 1.0), 2.5)
     assert abs(H - H.T).max() == 0 and np.all(Hs > 0)
@@ -92,5 +110,6 @@ if __name__ == "__main__":
     bending()
     filter_is_symmetric()
     amg_matches_direct()
+    stl_check()
     symmetry_and_volume()
     print("todo correcto")

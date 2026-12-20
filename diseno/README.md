@@ -5,7 +5,7 @@
 Optimización topológica 3D por densidad (SIMP), con filtro de densidad y criterio de optimalidad, siguiendo a Andreassen et al. (2011) y Liu y Tovar (2014). Usa elementos hexaédricos de 8 nodos y trabaja en mm, N y MPa.
 
 ```bash
-pip install numpy scipy pyamg trimesh scikit-image matplotlib
+pip install numpy scipy pyamg trimesh rtree scikit-image matplotlib
 python diseno/topologia.py diseno/casos/mensula.json   # resultados en diseno/resultados/mensula
 python diseno/test_topologia.py                        # pruebas contra soluciones analíticas
 ```
@@ -29,7 +29,7 @@ Todos los campos son obligatorios; no hay valores por defecto.
 ## :bar_chart: Resultados
 
 - **`<nombre>.stl`:** superficie cerrada obtenida con marching cubes sobre la densidad filtrada, con bordes redondeados.
-- **`reporte.json`:** volumen, masa, flexibilidad, desplazamiento máximo, tensión de von Mises y factor de seguridad del diseño binario que se imprimiría.
+- **`reporte.json`:** volumen, masa, flexibilidad, desplazamiento máximo, tensión de von Mises y factor de seguridad de la pieza del STL (macizo cada elemento cuyo centro queda dentro de la superficie), piezas sueltas y discrepancia con el umbral de densidad.
 - **`vistas.png`:** proyecciones de la densidad y curva de convergencia.
 - **`densidad.npy`, `historial.csv`, `caso.json`:** datos para repetir el análisis.
 

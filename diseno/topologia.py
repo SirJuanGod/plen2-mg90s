@@ -218,18 +218,19 @@ def optimize(prob, log):
     return phys, np.array(history)
 
 
-def check_design(prob, phys, threshold):
-    """Resuelve el diseno binario que se imprimiria: macizo donde la densidad supera el umbral."""
-    solid = (phys > threshold).astype(float)
+def check_design(prob, mesh):
+    """Analiza la pieza que se imprime: macizo el elemento cuyo centro queda dentro del STL."""
+    solid = mesh.contains(prob.grid.centers).astype(float)
     u, stiff = prob.solve(solid, 1.0)
     vm = prob.von_mises(u, stiff)[solid > 0]
     mat = prob.cfg["material"]
-    vol_mm3 = solid.sum() * prob.grid.h ** 3
-    return dict(volumen_mm3=vol_mm3, masa_g=vol_mm3 * mat["densidad_g_cm3"] / 1000,
-                fraccion_solida=float(solid.mean()), flexibilidad_N_mm=float(prob.F @ u),
-                desplazamiento_max_mm=float(np.abs(u.reshape(-1, 3)).max()),
-                von_mises_max_MPa=float(vm.max()), von_mises_p99_MPa=float(np.percentile(vm, 99)),
-                factor_seguridad=float(mat["resistencia_MPa"] / vm.max()))
+    vol_mm3 = float(mesh.volume)                               # volumen exacto de la superficie, no de los voxeles
+    return solid, dict(volumen_mm3=vol_mm3, masa_g=vol_mm3 * mat["densidad_g_cm3"] / 1000,
+                       fraccion_solida=float(solid.mean()), flexibilidad_N_mm=float(prob.F @ u),
+                       desplazamiento_max_mm=float(np.abs(u.reshape(-1, 3)).max()),
+                       von_mises_max_MPa=float(vm.max()), von_mises_p99_MPa=float(np.percentile(vm, 99)),
+                       factor_seguridad=float(mat["resistencia_MPa"] / vm.max()),
+                       piezas_sueltas=len(mesh.split(only_watertight=False)) - 1)
 
 
 def export_surface(grid, phys, threshold, path):
@@ -240,6 +241,8 @@ def export_surface(grid, phys, threshold, path):
     verts, faces, _, _ = marching_cubes(vol, threshold, spacing=(grid.h,) * 3)
     mesh = trimesh.Trimesh(verts - 0.5 * grid.h, faces)        # centro del voxel 0 en h/2
     assert mesh.is_watertight, "la superficie no es cerrada"
+    mesh.fix_normals()                                         # marching cubes puede dejar las normales hacia dentro
+    assert mesh.volume > 0, "volumen no positivo: normales invertidas"
     mesh.export(path)
     return mesh
 
@@ -278,12 +281,12 @@ def main():
     prob = Problem(cfg)
     log(f"malla {tuple(prob.grid.nel)} = {prob.grid.nel.prod()} elementos, {prob.grid.ndof} grados de libertad")
     phys, history = optimize(prob, log)
-    report = check_design(prob, phys, cfg["umbral"])
+    mesh = export_surface(prob.grid, phys, cfg["umbral"], out / f"{cfg['nombre']}.stl")
+    solid, report = check_design(prob, mesh)
+    report["discrepancia_umbral"] = float(np.mean(solid != (phys > cfg["umbral"])))
     report["factor_seguridad_requerido"] = seguro["factor_seguridad_minimo"]
     report["cumple_seguridad"] = report["factor_seguridad"] >= seguro["factor_seguridad_minimo"]
     report["segundos"] = round(time.time() - t0, 1)
-    mesh = export_surface(prob.grid, phys, cfg["umbral"], out / f"{cfg['nombre']}.stl")
-    report["volumen_stl_mm3"] = float(mesh.volume)
     np.save(out / "densidad.npy", prob.grid.as_volume(phys))
     np.savetxt(out / "historial.csv", history, delimiter=",", header="iteracion,flexibilidad_N_mm,volumen,cambio", comments="")
     plot(prob.grid, phys, history, out / "vistas.png")
@@ -291,6 +294,8 @@ def main():
     (out / "reporte.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     for k, v in report.items():
         log(f"{k}: {v:.4g}" if isinstance(v, float) else f"{k}: {v}")
+    if report["piezas_sueltas"]:
+        log("AVISO: el STL tiene piezas sueltas; en un robot educativo pueden soltarse y tragarse")
     if not report["cumple_seguridad"]:
         log("AVISO: el diseno no alcanza el factor de seguridad pedido; suba fraccion_volumen")
 
