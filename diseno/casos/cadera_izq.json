@@ -1,0 +1,50 @@
+{
+  "nombre": "cadera_izq",
+  "_nota": "Soporte de la cadera izquierda (servo_bracket_hip_left.stl). El espacio de diseno es la propia pieza, asi la version optimizada encaja en los mismos servos y tornillos. Coordenadas de la malla = coordenadas del STL + origen_mm.",
+  "dominio_stl": {"archivo": "assets/stl-mg90s/servo_bracket_hip_left.stl", "origen_mm": [17.5, 18.5, 7.5]},
+  "tamano_mm": [39.5, 24.5, 20.5],
+  "voxel_mm": 0.5,
+  "material": {
+    "_fuente": "PLA impreso, valores conservadores por la anisotropia entre capas; confirmar con ensayos o la hoja del filamento",
+    "E_MPa": 2300,
+    "nu": 0.35,
+    "resistencia_MPa": 30,
+    "densidad_g_cm3": 1.24
+  },
+  "fijos": [{"_fuente": "alojamiento del horn del servo de giro (thigh_yaw), atornillado", "caja_mm": [[14.75, 21.9, 2.5], [24.75, 23.4, 12.5]], "ejes": "xyz"}],
+  "_cargas": "Maximos de diseno/cargas_mujoco.py left_thigh_roll left_thigh_yaw --robots 4 (56 coreografias, robots RANDOM, 69417 pasos de pie): fuerza max en el marco del cuerpo (6.18, 3.07, 10.32) N, par max (0.181, 0.186, 0.172) N*m. Cuerpo -> STL: (x, y, z) -> (x, z, -y). Las fuerzas se reparten 50/50 entre el horn (brazo x=0.9-4.4) y el eje loco (brazo x=35.4-38.6), separados 34.35 mm.",
+  "casos_carga": [
+    {"nombre": "vertical", "cargas": [
+      {"caja_mm": [[0.5, 2, 6.5], [4.5, 14, 18.5]], "fuerza_N": [0, 5.16, 0]},
+      {"caja_mm": [[35, 4.5, 9], [39, 11.5, 16]], "fuerza_N": [0, 5.16, 0]}]},
+    {"nombre": "lateral", "cargas": [
+      {"caja_mm": [[0.5, 2, 6.5], [4.5, 14, 18.5]], "fuerza_N": [0, 0, 1.535]},
+      {"caja_mm": [[35, 4.5, 9], [39, 11.5, 16]], "fuerza_N": [0, 0, 1.535]}]},
+    {"nombre": "adelante_atras", "cargas": [
+      {"caja_mm": [[0.5, 2, 6.5], [4.5, 14, 18.5]], "fuerza_N": [3.09, 0, 0]},
+      {"caja_mm": [[35, 4.5, 9], [39, 11.5, 16]], "fuerza_N": [3.09, 0, 0]}]},
+    {"nombre": "par_roll_servo", "cargas": [
+      {"caja_mm": [[0.5, 2, 6.5], [4.5, 14, 18.5]], "par_Nm": [0.181, 0, 0]}]},
+    {"nombre": "flexion_vertical", "cargas": [
+      {"caja_mm": [[0.5, 2, 6.5], [4.5, 14, 18.5]], "fuerza_N": [0, 5.41, 0]},
+      {"caja_mm": [[35, 4.5, 9], [39, 11.5, 16]], "fuerza_N": [0, -5.41, 0]}]},
+    {"nombre": "flexion_lateral", "cargas": [
+      {"caja_mm": [[0.5, 2, 6.5], [4.5, 14, 18.5]], "fuerza_N": [0, 0, 5.0]},
+      {"caja_mm": [[35, 4.5, 9], [39, 11.5, 16]], "fuerza_N": [0, 0, -5.0]}]}
+  ],
+  "solido": [[[0.5, 1.5, 6], [4.5, 14.5, 19]], [[35, 3.5, 8], [39, 12.5, 17]], [[14.75, 21.9, 2.5], [24.75, 23.4, 12.5]]],
+  "vacio": [],
+  "fraccion_volumen": 0.5,
+  "penalizacion": 3.0,
+  "radio_filtro_mm": 1.0,
+  "paso_maximo": 0.2,
+  "iteraciones_max": 60,
+  "tolerancia": 0.01,
+  "umbral": 0.5,
+  "seguridad": {
+    "_fuente": "uso educativo: paredes de al menos 2 mm (sin bordes cortantes ni piezas que se rompan en trozos pequenos) y margen x3 frente a golpes",
+    "espesor_minimo_mm": 2.0,
+    "factor_seguridad_minimo": 3.0,
+    "margen_apoyo_mm": 1.0
+  }
+}

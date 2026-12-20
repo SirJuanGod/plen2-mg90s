@@ -25,6 +25,7 @@
   "seguridad": {
     "_fuente": "uso educativo: paredes de al menos 2 mm (sin bordes cortantes ni piezas que se rompan en trozos pequeños) y margen x3 frente a golpes",
     "espesor_minimo_mm": 2.0,
-    "factor_seguridad_minimo": 3.0
+    "factor_seguridad_minimo": 3.0,
+    "margen_apoyo_mm": 1.0
   }
 }

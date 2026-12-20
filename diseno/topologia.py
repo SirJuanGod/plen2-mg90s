@@ -79,9 +79,11 @@ class Grid:
         self.node_xyz = np.stack([n % self.nnode[0], n // self.nnode[0] % self.nnode[1],
                                   n // (self.nnode[0] * self.nnode[1])], -1) * h
 
-    def nodes_in(self, box):
+    def nodes_in(self, box, active=None):
         lo, hi = np.asarray(box, float)
         inside = np.all((self.node_xyz >= lo - 1e-9) & (self.node_xyz <= hi + 1e-9), -1)
+        if active is not None:
+            inside &= active                                   # solo nodos que tocan material
         assert inside.any(), f"ningun nodo dentro de la caja {box}"
         return np.flatnonzero(inside)
 
@@ -127,26 +129,45 @@ class Problem:
         mat = cfg["material"]
         self.E, self.D = mat["E_MPa"], elasticity(mat["E_MPa"], mat["nu"])
         self.KE = element_stiffness(self.D, g.h)
-        self.F = np.zeros(g.ndof)
-        for load in cfg["cargas"]:
-            nodes = g.nodes_in(load["caja_mm"])
-            w = g.load_weights(nodes)
-            for axis, f in enumerate(load["fuerza_N"]):
-                self.F[3 * nodes + axis] += f * w
-        fixed = []
-        for fix in cfg["fijos"]:
-            nodes = g.nodes_in(fix["caja_mm"])
-            fixed += [3 * nodes + "xyz".index(a) for a in fix["ejes"]]
-        self.fixed = np.unique(np.concatenate(fixed))
-        self.free = np.setdiff1d(np.arange(g.ndof), self.fixed)
         n = g.nel.prod()
         self.solid = np.zeros(n, bool)
         self.void = np.zeros(n, bool)
+        if "dominio_stl" in cfg:                               # disenar solo dentro de una pieza existente
+            import trimesh
+            dom = cfg["dominio_stl"]
+            part = trimesh.load(Path(__file__).parent.parent / dom["archivo"])
+            assert part.is_watertight, "el STL del dominio no es cerrado"
+            self.void |= ~part.contains(g.centers - np.asarray(dom["origen_mm"], float))
         for box in cfg["solido"]:
             self.solid |= g.elements_in(box)
         for box in cfg["vacio"]:
             self.void |= g.elements_in(box)
+        self.solid &= ~self.void if "dominio_stl" in cfg else True   # las zonas macizas no salen de la pieza
         assert not (self.solid & self.void).any(), "una zona es solida y vacia a la vez"
+        active = np.zeros(g.nnode.prod(), bool)                # nodos de algun elemento no vacio
+        active[(g.edof[~self.void, ::3] // 3).ravel()] = True
+        cases = cfg.get("casos_carga", [{"nombre": "unico", "cargas": cfg.get("cargas")}])
+        self.case_names = [c["nombre"] for c in cases]
+        self.F = np.zeros((g.ndof, len(cases)))
+        for i, case in enumerate(cases):
+            for load in case["cargas"]:
+                nodes = g.nodes_in(load["caja_mm"], active)
+                if "par_Nm" in load:                           # par puro: f_i = T x r_i / sum |r_perp|^2, fuerza neta nula
+                    T = np.asarray(load["par_Nm"], float) * 1000           # N*m -> N*mm
+                    axis = T / np.linalg.norm(T)
+                    r = g.node_xyz[nodes] - g.node_xyz[nodes].mean(0)      # desde el centroide de los nodos cargados
+                    r -= np.outer(r @ axis, axis)                          # componente perpendicular al eje
+                    f = np.cross(T, r) / (r ** 2).sum()
+                    assert np.allclose(np.cross(r, f).sum(0), T) and np.allclose(f.sum(0), 0, atol=1e-9)
+                else:
+                    f = np.outer(g.load_weights(nodes), load["fuerza_N"])
+                self.F[3 * nodes[:, None] + np.arange(3), i] += f
+        fixed = [3 * np.flatnonzero(~active)[:, None] + np.arange(3)]   # nodos sin material: fuera del sistema
+        for fix in cfg["fijos"]:
+            nodes = g.nodes_in(fix["caja_mm"], active)
+            fixed += [(3 * nodes + "xyz".index(a))[:, None] for a in fix["ejes"]]
+        self.fixed = np.unique(np.concatenate([f.ravel() for f in fixed]))
+        self.free = np.setdiff1d(np.arange(g.ndof), self.fixed)
         xyz = np.repeat(g.node_xyz - g.node_xyz.mean(0), 3, 0)   # modos de cuerpo rigido para la multimalla
         axis = np.tile(np.arange(3), len(g.node_xyz))
         modes = np.zeros((g.ndof, 6))
@@ -159,35 +180,47 @@ class Problem:
         self.iK, self.jK = np.kron(e, np.ones((24, 1), int)).ravel(), np.kron(e, np.ones((1, 24), int)).ravel()
 
     def solve(self, x, p):
-        """Desplazamientos (mm) para densidades x con modulo E_min + x^p (E - E_min)."""
+        """Desplazamientos (mm), uno por caso de carga en columnas, para densidades x con modulo E_min + x^p (E - E_min)."""
         stiff = self.E * (E_MIN_RATIO + x ** p * (1 - E_MIN_RATIO))
         K = sp.csr_matrix(((self.KE.ravel()[None] * (stiff / self.E)[:, None]).ravel(), (self.iK, self.jK)),
                           shape=(self.grid.ndof,) * 2)[self.free][:, self.free]
         f = self.F[self.free]
         if len(f) < DIRECT_MAX_DOF:
-            sol = spsolve(K.tocsc(), f)
+            sol = spsolve(K.tocsc(), f).reshape(f.shape)          # spsolve aplana una sola columna
         else:                                                  # gradiente conjugado con multimalla algebraica
             ml = pyamg.smoothed_aggregation_solver(K, B=self.rigid_modes, symmetry="symmetric")
-            residuals = []
-            sol = ml.solve(f, x0=self.last, tol=CG_TOL, accel="cg", maxiter=2000, residuals=residuals)
-            assert residuals[-1] <= CG_TOL * np.linalg.norm(f) * 1.01, f"el solver no convergio: {residuals[-1]:.2e}"
+            sol = np.zeros_like(f)
+            for i in range(f.shape[1]):
+                residuals = []
+                x0 = None if self.last is None else self.last[:, i]
+                sol[:, i] = ml.solve(f[:, i], x0=x0, tol=CG_TOL, accel="cg", maxiter=2000, residuals=residuals)
+                assert residuals[-1] <= CG_TOL * np.linalg.norm(f[:, i]) * 1.01, f"el solver no convergio: {residuals[-1]:.2e}"
             self.last = sol
-        u = np.zeros(self.grid.ndof)
+        u = np.zeros((self.grid.ndof, f.shape[1]))
         u[self.free] = sol
         assert np.all(np.isfinite(u)), "la solucion tiene valores no finitos: revise apoyos y cargas"
         return u, stiff
 
     def von_mises(self, u, stiff):
-        """Tension de von Mises en el centro de cada elemento, en MPa."""
-        sigma = (u[self.grid.edof] @ strain_matrix(np.zeros(3), self.grid.h).T @ self.D.T) * (stiff / self.E)[:, None]
-        sx, sy, sz, tyz, txz, txy = sigma.T
-        return np.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * (tyz ** 2 + txz ** 2 + txy ** 2))
+        """Tension de von Mises en el centro de cada elemento, en MPa: la peor de los casos de carga."""
+        B = strain_matrix(np.zeros(3), self.grid.h)
+        worst = 0
+        for i in range(u.shape[1]):
+            sigma = (u[self.grid.edof, i] @ B.T @ self.D.T) * (stiff / self.E)[:, None]
+            sx, sy, sz, tyz, txz, txy = sigma.T
+            worst = np.maximum(worst, np.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2)
+                                                 + 3 * (tyz ** 2 + txz ** 2 + txy ** 2)))
+        return worst
 
 
 def optimize(prob, log):
     cfg, g = prob.cfg, prob.grid
     vf, p, move = cfg["fraccion_volumen"], cfg["penalizacion"], cfg["paso_maximo"]
     H, Hs = density_filter(g, cfg["radio_filtro_mm"])
+    dom = ~prob.void                                           # la fraccion de volumen cuenta solo el dominio
+    H = H @ sp.diags(dom.astype(float))                        # el vacio no promedia: las paredes no se adelgazan en el borde
+    Hs = np.asarray(H.sum(1)).ravel()
+    Hs[Hs == 0] = 1                                            # elementos rodeados de vacio: quedan en 0 de todos modos
     n = g.nel.prod()
     x = np.full(n, vf)
     x[prob.solid], x[prob.void] = 1, 0
@@ -195,12 +228,13 @@ def optimize(prob, log):
     history = []
     for it in range(cfg["iteraciones_max"]):
         u, _ = prob.solve(phys, p)
-        ue = u[g.edof]
-        ce = np.einsum("ij,jk,ik->i", ue, prob.KE, ue)        # energia de deformacion con material solido
+        ue = u[g.edof]                                         # (elementos, 24, casos)
+        ce = np.einsum("ijc,jk,ikc->i", ue, prob.KE, ue)      # energia con material solido, sumada sobre los casos
         compliance = float(((E_MIN_RATIO + phys ** p * (1 - E_MIN_RATIO)) * ce).sum())
         dc = -p * phys ** (p - 1) * (1 - E_MIN_RATIO) * ce
-        dc = H @ (dc / Hs)                                     # regla de la cadena del filtro de densidad
-        dv = H @ (np.ones(n) / Hs)
+        dc = H.T @ (dom * dc / Hs)                             # regla de la cadena del filtro de densidad
+        dv = H.T @ (dom / Hs)
+        dv[~dom] = 1                                           # fuera del dominio dv = 0; esos elementos quedan en 0
         lo, hi = 0.0, 1e9
         while (hi - lo) / (hi + lo) > 1e-4:                    # biseccion del multiplicador de volumen
             lmid = (lo + hi) / 2
@@ -208,11 +242,11 @@ def optimize(prob, log):
             new[prob.solid], new[prob.void] = 1, 0
             new_phys = (H @ new) / Hs
             new_phys[prob.solid], new_phys[prob.void] = 1, 0
-            lo, hi = (lmid, hi) if new_phys.mean() > vf else (lo, lmid)
+            lo, hi = (lmid, hi) if new_phys[dom].mean() > vf else (lo, lmid)
         change = float(np.abs(new - x).max())
         x, phys = new, new_phys
-        history.append((it, compliance, float(phys.mean()), change))
-        log(f"it {it:3d}  flexibilidad {compliance:10.4f} N*mm  volumen {phys.mean():.3f}  cambio {change:.3f}")
+        history.append((it, compliance, float(phys[dom].mean()), change))
+        log(f"it {it:3d}  flexibilidad {compliance:10.4f} N*mm  volumen {phys[dom].mean():.3f}  cambio {change:.3f}")
         if change < cfg["tolerancia"]:
             break
     return phys, np.array(history)
@@ -222,14 +256,22 @@ def check_design(prob, mesh):
     """Analiza la pieza que se imprime: macizo el elemento cuyo centro queda dentro del STL."""
     solid = mesh.contains(prob.grid.centers).astype(float)
     u, stiff = prob.solve(solid, 1.0)
-    vm = prob.von_mises(u, stiff)[solid > 0]
+    vm_all = prob.von_mises(u, stiff)
+    vm = vm_all[solid > 0]
+    margin = prob.cfg["seguridad"]["margen_apoyo_mm"]          # la esquina de un apoyo rigido es una singularidad
+    near = np.zeros(len(solid), bool)
+    for fix in prob.cfg["fijos"]:
+        lo, hi = np.asarray(fix["caja_mm"], float)
+        near |= np.all((prob.grid.centers >= lo - margin) & (prob.grid.centers <= hi + margin), -1)
+    vm_far = vm_all[(solid > 0) & ~near].max()
     mat = prob.cfg["material"]
     vol_mm3 = float(mesh.volume)                               # volumen exacto de la superficie, no de los voxeles
     return solid, dict(volumen_mm3=vol_mm3, masa_g=vol_mm3 * mat["densidad_g_cm3"] / 1000,
-                       fraccion_solida=float(solid.mean()), flexibilidad_N_mm=float(prob.F @ u),
-                       desplazamiento_max_mm=float(np.abs(u.reshape(-1, 3)).max()),
+                       fraccion_solida=float(solid.mean()), flexibilidad_N_mm=float((prob.F * u).sum()),
+                       desplazamiento_max_mm=float(np.linalg.norm(u.reshape(-1, 3, u.shape[1]), axis=1).max()),
                        von_mises_max_MPa=float(vm.max()), von_mises_p99_MPa=float(np.percentile(vm, 99)),
-                       factor_seguridad=float(mat["resistencia_MPa"] / vm.max()),
+                       von_mises_max_lejos_apoyo_MPa=float(vm_far),
+                       factor_seguridad=float(mat["resistencia_MPa"] / vm_far),
                        piezas_sueltas=len(mesh.split(only_watertight=False)) - 1)
 
 
@@ -279,11 +321,19 @@ def main():
     lines = []
     log = lambda s: (print(s, flush=True), lines.append(s))
     prob = Problem(cfg)
-    log(f"malla {tuple(prob.grid.nel)} = {prob.grid.nel.prod()} elementos, {prob.grid.ndof} grados de libertad")
+    log(f"malla {tuple(int(n) for n in prob.grid.nel)} = {prob.grid.nel.prod()} elementos, {prob.grid.ndof} grados de libertad")
     phys, history = optimize(prob, log)
     mesh = export_surface(prob.grid, phys, cfg["umbral"], out / f"{cfg['nombre']}.stl")
     solid, report = check_design(prob, mesh)
     report["discrepancia_umbral"] = float(np.mean(solid != (phys > cfg["umbral"])))
+    if "dominio_stl" in cfg:                                   # la pieza original con la misma malla y cargas
+        import trimesh
+        part = trimesh.load(Path(__file__).parent.parent / cfg["dominio_stl"]["archivo"])
+        part.apply_translation(cfg["dominio_stl"]["origen_mm"])
+        report["original"] = check_design(prob, part)[1]
+        report["ahorro_masa"] = 1 - report["masa_g"] / report["original"]["masa_g"]
+        mesh.copy().apply_translation(-np.asarray(cfg["dominio_stl"]["origen_mm"], float)).export(
+            out / f"{cfg['nombre']}_montaje.stl")                # mismo marco que el STL original: sustituye al del robot
     report["factor_seguridad_requerido"] = seguro["factor_seguridad_minimo"]
     report["cumple_seguridad"] = report["factor_seguridad"] >= seguro["factor_seguridad_minimo"]
     report["segundos"] = round(time.time() - t0, 1)
@@ -294,6 +344,7 @@ def main():
     (out / "reporte.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     for k, v in report.items():
         log(f"{k}: {v:.4g}" if isinstance(v, float) else f"{k}: {v}")
+    log("por caso: " + ", ".join(prob.case_names))
     if report["piezas_sueltas"]:
         log("AVISO: el STL tiene piezas sueltas; en un robot educativo pueden soltarse y tragarse")
     if not report["cumple_seguridad"]:

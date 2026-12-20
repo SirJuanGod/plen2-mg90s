@@ -13,7 +13,7 @@ PLA = {"E_MPa": 2300.0, "nu": 0.35, "resistencia_MPa": 30.0, "densidad_g_cm3": 1
 
 def case(size, h, fijos, cargas, **extra):
     return dict(nombre="prueba", tamano_mm=size, voxel_mm=h, material=PLA, fijos=fijos, cargas=cargas,
-                solido=[], vacio=[], **extra)
+                solido=[], vacio=[], seguridad={"margen_apoyo_mm": 1.0}, **extra)
 
 
 def tension():
@@ -105,11 +105,45 @@ def filter_is_symmetric():
     print("filtro simetrico")
 
 
+def stl_domain_and_cases():
+    """Barra a traccion dentro de una caja mayor, limitada por un STL: misma solucion; dos casos = dos columnas."""
+    import tempfile
+    import trimesh
+    L, b, F = 30.0, 6.0, 120.0
+    path = Path(tempfile.mkdtemp()) / "barra.stl"
+    trimesh.creation.box(bounds=[[0, 0, 0], [L, b, b]]).export(path)
+    o = 1.0                                                    # la barra empieza en (1, 1, 1) dentro de 32 x 8 x 8
+    sl = lambda lo, hi: [[a + o for a in lo], [a + o for a in hi]]
+    cfg = case([L + 2, b + 2, b + 2], 1.0,
+               [{"caja_mm": sl([0, 0, 0], [0, b, b]), "ejes": "x"}, {"caja_mm": sl([0, 0, 0], [L, 0, b]), "ejes": "y"},
+                {"caja_mm": sl([0, 0, 0], [L, b, 0]), "ejes": "z"}], None,
+               dominio_stl={"archivo": str(path), "origen_mm": [o] * 3},
+               casos_carga=[{"nombre": "traccion", "cargas": [{"caja_mm": sl([L, 0, 0], [L, b, b]), "fuerza_N": [F, 0, 0]}]},
+                            {"nombre": "par", "cargas": [{"caja_mm": sl([L, 0, 0], [L, b, b]), "par_Nm": [0.05, 0, 0]}]}])
+    prob = tp.Problem(cfg)
+    assert prob.void.sum() == prob.grid.nel.prod() - L * b * b
+    x = np.where(prob.void, 0.0, 1.0)
+    u, stiff = prob.solve(x, 1.0)
+    tip = u[3 * prob.grid.nodes_in(sl([L, 0, 0], [L, b, b])), 0]
+    assert np.allclose(tip, F * L / (PLA["E_MPa"] * b * b), rtol=1e-6)
+    assert np.allclose(prob.von_mises(u[:, :1], stiff)[~prob.void], F / b ** 2, rtol=1e-6)
+    torsion = tp.Problem(dict(cfg, fijos=[{"caja_mm": sl([0, 0, 0], [0, b, b]), "ejes": "xyz"}]))   # empotrada
+    u, _ = torsion.solve(x, 1.0)
+    end = prob.grid.nodes_in(sl([L, 0, 0], [L, b, b]))
+    r = prob.grid.node_xyz[end] - [L + o, b / 2 + o, b / 2 + o]
+    twist = np.cross(r, u.reshape(-1, 3, 2)[end, :, 1])[:, 0].sum() / (r[:, 1:] ** 2).sum()   # giro medio (rad)
+    G = PLA["E_MPa"] / (2 * (1 + PLA["nu"]))
+    expected = 50.0 * L / (G * 0.1406 * b ** 4)                # torsion de barra cuadrada, J = 0.1406 a^4
+    assert abs(twist / expected - 1) < 0.15, (twist, expected)
+    print(f"dominio STL: traccion exacta; torsion {twist:.2e} rad frente a {expected:.2e} rad ({twist / expected - 1:+.1%})")
+
+
 if __name__ == "__main__":
     tension()
     bending()
     filter_is_symmetric()
     amg_matches_direct()
     stl_check()
+    stl_domain_and_cases()
     symmetry_and_volume()
     print("todo correcto")
