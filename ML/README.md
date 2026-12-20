@@ -5,6 +5,7 @@
 ```bash
 python ML/train.py --hours 1                 # guarda la mejor red en src/pi/policy.npz
 python ML/train.py --hours 1 --resume        # continúa desde ML/runs/<name>/last.pt
+python ML/train.py --iters 500 --resume      # continúa durante 500 iteraciones
 python ML/train.py --hours 1 --tilt angles   # inclinación en ángulos, en ejes del MPU6050
 python ML/train.py --hours 1 --tilt imu      # ángulos, giroscopio y acelerómetro del MPU6050
 torchrun --standalone --nproc_per_node=2 ML/train.py --hours 1
@@ -74,8 +75,8 @@ flowchart LR
   | Articulaciones | Ángulo, velocidad, error de seguimiento, orden pendiente y esfuerzo de los 18 servos |
   | Recompensa | Los 10 términos del paso y el tiempo restante de la coreografía |
   | Robot aleatorio | Velocidad, par, holgura, retardo, rigidez, armadura y cero de cada servo; masa de cada pieza; masa y centro de masa del torso; fricción y dureza del suelo; montaje y sesgos del IMU; fuente de alimentación y voltaje |
-- **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.012.
-- **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.002.
+- **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.008.
+- **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.001.
 - **Varias GPU:** con `torchrun`, cada GPU simula robots distintos y los gradientes se promedian.
 - **Reparto de coreografías:** la primera GPU practica todas por igual; la segunda dedica más robots a las de menor calidad, con un máximo del 10 % por coreografía.
 - **Selección de la red:** se valida cada 100 iteraciones y se conserva la que termina de pie más veces.

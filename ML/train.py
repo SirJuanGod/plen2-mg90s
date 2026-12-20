@@ -119,8 +119,8 @@ def mirror(env, obs=None, actions=None):
 CONFIG = dict(
     num_steps_per_env=24, save_interval=10 ** 9, obs_groups={"actor": ["policy"], "critic": ["policy", "privileged"]},
     algorithm=dict(class_name="PPO", num_learning_epochs=4, num_mini_batches=4, clip_param=0.2, gamma=0.985, lam=0.95,
-                   value_loss_coef=1.0, entropy_coef=0.002, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
-                   desired_kl=0.012, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
+                   value_loss_coef=1.0, entropy_coef=0.001, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
+                   desired_kl=0.008, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
     actor=dict(class_name="MLPModel", hidden_dims=[256, 128], activation="elu", obs_normalization=True,
                distribution_cfg=dict(class_name="GaussianDistribution", init_std=0.2, std_range=(0.03, 0.4))),
     critic=dict(class_name="MLPModel", hidden_dims=[256, 256], activation="elu", obs_normalization=True))
@@ -154,6 +154,7 @@ def make(envs, seed, tilt):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--hours", type=float, default=1.0)
+    ap.add_argument("--iters", type=int, default=0, help="iteraciones maximas de esta corrida (0: solo limite de tiempo)")
     ap.add_argument("--envs", type=int, default=512 if DEVICE == "cpu" else 4096, help="robots por GPU")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
@@ -165,6 +166,7 @@ def main():
     env, runner = make(args.envs, args.seed, args.tilt)
     if args.resume:
         runner.load(str(out / "last.pt"))
+    first = -1 if runner.current_learning_iteration is None else runner.current_learning_iteration
     log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
     log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
     levels = csv.writer(open(os.devnull if RANK else out / "calidad.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
@@ -175,7 +177,7 @@ def main():
         env.level()
         if RANK == 0:
             report(it)
-        stop = torch.tensor(time.time() - start > args.hours * 3600, dtype=torch.int, device=DEVICE)
+        stop = torch.tensor(time.time() - start > args.hours * 3600 or 0 < args.iters <= it - first, dtype=torch.int, device=DEVICE)
         if runner.is_distributed:                              # si uno para solo, el otro se queda esperandolo
             torch.distributed.broadcast(stop, src=0)
         if stop:
