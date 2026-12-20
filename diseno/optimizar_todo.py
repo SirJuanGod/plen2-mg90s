@@ -324,7 +324,14 @@ def build_case(inst, m, loads, h, origin, size, name, folder):
         used = np.any([it[1] for it in fixed + loaded] + [masks.get("contacto_apoyo", np.zeros(len(pts), bool))], 0)
         lab, n = ndimage.label((rings & ~used).reshape(g.nel, order="F"), np.ones((3, 3, 3)))
         lab = lab.ravel(order="F")
-        src = fixed[0][2] if fixed else series("fuerza", inst["body"], "propio")
+        if fixed:
+            src = fixed[0][2]
+        elif own_joint:
+            src = series("fuerza", inst["body"], "propio")
+        elif loaded:                                            # cuerpo sin articulacion (torso): la mayor carga que ya lleva
+            src = loaded[0][2]
+        else:                                                   # sin otra carga: peso propio con INERTIA_G
+            src = np.full((1, 3), trimesh.load(path).volume * MATERIAL["densidad_g_cm3"] / 1e6 * G * INERTIA_G)
         big_rings = [k for k in range(1, n + 1) if (lab == k).sum() >= AXIS_MIN_ELEMENTS]
         for k in big_rings:                                     # la fuerza del apoyo repartida entre los agujeros libres
             masks[f"agujero_{k}"] = lab == k
