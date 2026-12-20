@@ -173,3 +173,15 @@ El modo `imu` (176 entradas: ángulos, giro y aceleración del MPU6050) se entre
 `imu` queda en 89.9 % (entrenamiento) y 93.1 % (nunca vistas), con 98 % en el robot ideal. Ninguna diferencia es significativa, así que se conserva `angles`. La aceleración no aportó información útil con este presupuesto de entrenamiento; en la evaluación en GPU corrigió con menos amplitud (3.1° de media).
 
 Una continuación de 500 iteraciones de `imu` con KL objetivo 0.008 y entropía 0.001 (`corrida_imu_fino`, `comparacion_imu_fino.npz`) bajó la exploración (std de 0.13 a 0.09) y subió la recompensa, pero no la tasa de robots de pie: 89.3 % en entrenamiento y 92.8 % en nunca vistas. Frente a `angles` queda en −2.3 pts (IC 95 % [−4.5, −0.4], p = 0.023), y frente a `imu` sin refinar en −0.6 pts (p = 0.14). Se conserva `angles`.
+
+El finetuning de precisión (`corrida_precision`, `comparacion_precision.npz`) partió del actor de `angles` con la recompensa actual (caída −20, `posture` a 0.15 rad, `jerk` −0.25) durante 3 h (1600 iteraciones). Mejora la precisión del movimiento, medida en CPU sobre las 56 coreografías con el mismo criterio:
+
+| Métrica | `angles` | Finetuning |
+|---|---|---|
+| Postura (0.15 rad) | 0.792 | 0.834 |
+| Corrección media | 4.03° | 3.24° |
+| Tirones | 0.0145 | 0.0092 |
+| De pie, entrenamiento | 91.8 % | 90.1 % |
+| De pie, nunca vistas | 94.1 % | 94.4 % |
+
+En robots de pie pierde 1.4 pts frente a `angles` (IC 95 % [−2.7, −0.2], p = 0.035). La validación interna llegó al 95.5 %, pero esa cifra sirve para elegir la red y queda sesgada hacia arriba; en la evaluación en GPU marcó 94.0 % y 82.2 %.
