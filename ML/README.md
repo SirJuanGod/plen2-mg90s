@@ -6,6 +6,7 @@
 python ML/train.py --hours 1                 # guarda la mejor red en src/pi/policy.npz
 python ML/train.py --hours 1 --resume        # continúa desde ML/runs/<name>/last.pt
 python ML/train.py --iters 500 --resume      # continúa durante 500 iteraciones
+python ML/train.py --tilt angles --finetune ML/kaggle_out/corrida_angles/last.pt   # parte del actor de otra corrida
 python ML/train.py --hours 3 --patience 0    # sin parada temprana (por defecto para tras 10 validaciones sin mejora)
 python ML/train.py --hours 1 --tilt angles   # inclinación en ángulos, en ejes del MPU6050
 python ML/train.py --hours 1 --tilt imu      # ángulos, giroscopio y acelerómetro del MPU6050
@@ -76,9 +77,27 @@ flowchart LR
   | Articulaciones | Ángulo, velocidad, error de seguimiento, orden pendiente y esfuerzo de los 18 servos |
   | Recompensa | Los 10 términos del paso y el tiempo restante de la coreografía |
   | Robot aleatorio | Velocidad, par, holgura, retardo, rigidez, armadura y cero de cada servo; masa de cada pieza; masa y centro de masa del torso; fricción y dureza del suelo; montaje y sesgos del IMU; fuente de alimentación y voltaje |
-- **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.008.
+- **Tasa de aprendizaje adaptativa:** `schedule="adaptive"` la ajusta para mantener la divergencia KL entre políticas cerca de 0.012.
 - **Parada temprana:** la red se valida cada 100 iteraciones; tras 10 validaciones seguidas (1000 iteraciones) sin superar la mejor, el entrenamiento se detiene (`--patience`).
-- **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.001.
+- **Exploración:** ruido gaussiano en la acción con desviación aprendida (inicial 0.2, acotada entre 0.03 y 0.4) y un término de entropía de 0.002.
+- **Finetuning:** `--finetune` carga solo el actor de un checkpoint; durante las primeras 100 iteraciones el actor queda congelado y solo aprende el crítico, que parte de cero porque la recompensa y sus entradas pueden haber cambiado.
+
+#### Recompensa por paso (`Env._score`)
+
+| Término | Peso | Mide |
+|---|---|---|
+| `posture` | 2.0 | Orientación del torso frente a la coreografía, `exp(-(ángulo/0.15)²)` |
+| `balance` | 1.0 | Centro de masa dentro del pie de apoyo |
+| `steady` | 0.5 | Giro lento del torso |
+| `height` | 0.4 | Altura del torso frente a la coreografía |
+| `stepping` | 0.5 | Reparto de carga entre los pies frente a la coreografía |
+| `style` | 0.6 | Corrección pequeña sobre la coreografía |
+| `jerk` | −0.25 | Cambios bruscos de la corrección |
+| `slip` | −0.3 | Pie de apoyo que resbala |
+| `effort` | −0.1 | Par de los servos |
+| `impact` | −0.1 | Golpes contra el suelo |
+
+Una caída (torso a más de 50° o por debajo del 55 % de la altura de referencia) vale −20 y termina el episodio. Para el finetuning de precisión se pasó de −8 a −20, de 0.20 a 0.15 rad en `posture` y de −0.15 a −0.25 en `jerk`: con −8 una caída costaba menos que dos pasos de recompensa.
 - **Varias GPU:** con `torchrun`, cada GPU simula robots distintos y los gradientes se promedian.
 - **Reparto de coreografías:** la primera GPU practica todas por igual; la segunda dedica más robots a las de menor calidad, con un máximo del 10 % por coreografía.
 - **Selección de la red:** se valida cada 100 iteraciones y se conserva la que termina de pie más veces.

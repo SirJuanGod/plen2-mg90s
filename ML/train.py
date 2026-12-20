@@ -119,8 +119,8 @@ def mirror(env, obs=None, actions=None):
 CONFIG = dict(
     num_steps_per_env=24, save_interval=10 ** 9, obs_groups={"actor": ["policy"], "critic": ["policy", "privileged"]},
     algorithm=dict(class_name="PPO", num_learning_epochs=4, num_mini_batches=4, clip_param=0.2, gamma=0.985, lam=0.95,
-                   value_loss_coef=1.0, entropy_coef=0.001, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
-                   desired_kl=0.008, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
+                   value_loss_coef=1.0, entropy_coef=0.002, learning_rate=5e-4, max_grad_norm=1.0, schedule="adaptive",
+                   desired_kl=0.012, symmetry_cfg=dict(use_data_augmentation=True, data_augmentation_func=mirror)),
     actor=dict(class_name="MLPModel", hidden_dims=[256, 128], activation="elu", obs_normalization=True,
                distribution_cfg=dict(class_name="GaussianDistribution", init_std=0.2, std_range=(0.03, 0.4))),
     critic=dict(class_name="MLPModel", hidden_dims=[256, 256], activation="elu", obs_normalization=True))
@@ -133,6 +133,9 @@ def export(runner, path, mode):
     np.savez(path, mean=norm.mean.cpu().numpy(), std=(norm.std + norm.eps).cpu().numpy(),
              **{f"w{i}": l.weight.detach().cpu().numpy() for i, l in enumerate(linear)},
              **{f"b{i}": l.bias.detach().cpu().numpy() for i, l in enumerate(linear)}, mode=np.array(mode))
+
+
+WARMUP = 100
 
 
 class TimeUp(Exception):
@@ -160,6 +163,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--finetune", help="checkpoint .pt del que se toma solo el actor; el critico se entrena solo las primeras 100 iteraciones")
     ap.add_argument("--tilt", choices=tuple(pi.IMU_SIZES), default="vector", help="entrada de inclinacion de la red")
     args = ap.parse_args()
     out = RUNS / args.name
@@ -167,6 +171,9 @@ def main():
     env, runner = make(args.envs, args.seed, args.tilt)
     if args.resume:
         runner.load(str(out / "last.pt"))
+    if args.finetune:                                          # el critico viejo no sirve: otra recompensa y otras entradas
+        runner.load(args.finetune, load_cfg={"actor": True}, map_location=DEVICE)
+        runner.alg.get_policy().requires_grad_(False)
     first = -1 if runner.current_learning_iteration is None else runner.current_learning_iteration
     log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
     log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
@@ -176,6 +183,8 @@ def main():
 
     def every(runner, it, losses, stats):
         env.level()
+        if args.finetune and it - first == WARMUP:
+            runner.alg.get_policy().requires_grad_(True)
         if RANK == 0:
             report(it)
         stop = torch.tensor(time.time() - start > args.hours * 3600 or 0 < args.iters <= it - first

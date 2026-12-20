@@ -35,8 +35,8 @@ VOLT, STALL = 5.0, 0.75
 PWM = np.radians(20000 / 4096 / plen.US_PER_DEG)
 
 WEIGHTS = dict(posture=2.0, balance=1.0, steady=0.5, height=0.4, stepping=0.5, style=0.6,
-               jerk=-0.15, slip=-0.3, effort=-0.1, impact=-0.1)
-FALL = -8.0
+               jerk=-0.25, slip=-0.3, effort=-0.1, impact=-0.1)
+FALL = -20.0
 
 
 def build():
@@ -406,7 +406,7 @@ class Env:
         move = np.linalg.norm((sole - self.last_sole)[..., :2], axis=-1) / pi.DT
         effort = self.force / self.limit[:, :, 1]
         self.terms = dict(
-            posture=np.exp(-(angle / 0.20) ** 2),
+            posture=np.exp(-(angle / 0.15) ** 2),
             balance=np.exp(-(outside / 0.012) ** 2),
             steady=np.exp(-((self.qvel[:, 3:5] / 1.5) ** 2).sum(-1)),
             height=np.exp(-((self.height - self.height_ref[ref]) / 0.015) ** 2),
