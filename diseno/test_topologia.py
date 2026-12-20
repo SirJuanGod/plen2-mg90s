@@ -138,6 +138,21 @@ def stl_domain_and_cases():
     print(f"dominio STL: traccion exacta; torsion {twist:.2e} rad frente a {expected:.2e} rad ({twist / expected - 1:+.1%})")
 
 
+def winding_matches_contains():
+    """El numero de giro coincide con trimesh.contains en una pieza cerrada del robot."""
+    import trimesh
+    mesh = trimesh.load(Path(__file__).parent.parent / "assets" / "stl-mg90s" / "servo_bracket_hip_left.stl")
+    pts = np.random.default_rng(1).uniform(mesh.bounds[0], mesh.bounds[1], (4000, 3))
+    agree = np.mean(mesh.contains(pts) == (tp.winding_number(mesh, pts) > 0.5))
+    assert agree > 0.999, agree
+    g = tp.Grid([40, 25, 20], 0.5)
+    shifted = mesh.copy().apply_translation(-mesh.bounds[0] + 1)
+    rays = tp.inside_grid(shifted, g)
+    exact = shifted.contains(g.centers)
+    assert np.mean(rays == exact) > 0.9995 and abs(rays.sum() * 0.125 / shifted.volume - 1) < 0.03, (np.mean(rays == exact),)
+    print(f"numero de giro frente a contains: {agree:.2%}; paridad de rayos: {np.mean(rays == exact):.3%} de acuerdo")
+
+
 if __name__ == "__main__":
     tension()
     bending()
@@ -145,5 +160,6 @@ if __name__ == "__main__":
     amg_matches_direct()
     stl_check()
     stl_domain_and_cases()
+    winding_matches_contains()
     symmetry_and_volume()
     print("todo correcto")

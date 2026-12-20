@@ -132,16 +132,16 @@ class Problem:
         n = g.nel.prod()
         self.solid = np.zeros(n, bool)
         self.void = np.zeros(n, bool)
+        self.masks = dict(np.load(Path(__file__).parent.parent / cfg["mascaras_npz"])) if "mascaras_npz" in cfg else {}
         if "dominio_stl" in cfg:                               # disenar solo dentro de una pieza existente
-            import trimesh
             dom = cfg["dominio_stl"]
+            import trimesh
             part = trimesh.load(Path(__file__).parent.parent / dom["archivo"])
-            assert part.is_watertight, "el STL del dominio no es cerrado"
-            self.void |= ~part.contains(g.centers - np.asarray(dom["origen_mm"], float))
-        for box in cfg["solido"]:
-            self.solid |= g.elements_in(box)
-        for box in cfg["vacio"]:
-            self.void |= g.elements_in(box)
+            self.void |= ~inside_grid(part.apply_translation(dom["origen_mm"]), g)
+        for region in cfg["solido"]:
+            self.solid |= self.region_elements(region)
+        for region in cfg["vacio"]:
+            self.void |= self.region_elements(region)
         self.solid &= ~self.void if "dominio_stl" in cfg else True   # las zonas macizas no salen de la pieza
         assert not (self.solid & self.void).any(), "una zona es solida y vacia a la vez"
         active = np.zeros(g.nnode.prod(), bool)                # nodos de algun elemento no vacio
@@ -151,7 +151,7 @@ class Problem:
         self.F = np.zeros((g.ndof, len(cases)))
         for i, case in enumerate(cases):
             for load in case["cargas"]:
-                nodes = g.nodes_in(load["caja_mm"], active)
+                nodes = self.region_nodes(load, active)
                 if "par_Nm" in load:                           # par puro: f_i = T x r_i / sum |r_perp|^2, fuerza neta nula
                     T = np.asarray(load["par_Nm"], float) * 1000           # N*m -> N*mm
                     axis = T / np.linalg.norm(T)
@@ -160,11 +160,12 @@ class Problem:
                     f = np.cross(T, r) / (r ** 2).sum()
                     assert np.allclose(np.cross(r, f).sum(0), T) and np.allclose(f.sum(0), 0, atol=1e-9)
                 else:
-                    f = np.outer(g.load_weights(nodes), load["fuerza_N"])
+                    w = g.load_weights(nodes) if "caja_mm" in load else np.full(len(nodes), 1 / len(nodes))
+                    f = np.outer(w, load["fuerza_N"])
                 self.F[3 * nodes[:, None] + np.arange(3), i] += f
         fixed = [3 * np.flatnonzero(~active)[:, None] + np.arange(3)]   # nodos sin material: fuera del sistema
         for fix in cfg["fijos"]:
-            nodes = g.nodes_in(fix["caja_mm"], active)
+            nodes = self.region_nodes(fix, active)
             fixed += [(3 * nodes + "xyz".index(a))[:, None] for a in fix["ejes"]]
         self.fixed = np.unique(np.concatenate([f.ravel() for f in fixed]))
         self.free = np.setdiff1d(np.arange(g.ndof), self.fixed)
@@ -176,13 +177,31 @@ class Problem:
             modes[axis == a, 3 + m] = -xyz[axis == a, b]
             modes[axis == b, 3 + m] = xyz[axis == b, a]
         self.rigid_modes, self.last = modes[self.free], None
-        e = g.edof
+        self.act = np.flatnonzero(~self.void)                  # solo se ensamblan los elementos con material posible
+        e = g.edof[self.act]
         self.iK, self.jK = np.kron(e, np.ones((24, 1), int)).ravel(), np.kron(e, np.ones((1, 24), int)).ravel()
+
+    def region_elements(self, region):
+        """Una region es una caja [[lo], [hi]] / {"caja_mm": ...} o {"mascara": nombre} del archivo mascaras_npz."""
+        if isinstance(region, dict) and "mascara" in region:
+            mask = self.masks[region["mascara"]].astype(bool)
+            assert mask.shape == (self.grid.nel.prod(),), f"mascara {region['mascara']} de otro tamano"
+            return mask
+        return self.grid.elements_in(region["caja_mm"] if isinstance(region, dict) else region)
+
+    def region_nodes(self, region, active):
+        if "caja_mm" in region:
+            return self.grid.nodes_in(region["caja_mm"], active)
+        nodes = np.zeros(self.grid.nnode.prod(), bool)
+        nodes[(self.grid.edof[self.region_elements(region), ::3] // 3).ravel()] = True
+        nodes &= active
+        assert nodes.any(), f"la region {region} no toca material"
+        return np.flatnonzero(nodes)
 
     def solve(self, x, p):
         """Desplazamientos (mm), uno por caso de carga en columnas, para densidades x con modulo E_min + x^p (E - E_min)."""
         stiff = self.E * (E_MIN_RATIO + x ** p * (1 - E_MIN_RATIO))
-        K = sp.csr_matrix(((self.KE.ravel()[None] * (stiff / self.E)[:, None]).ravel(), (self.iK, self.jK)),
+        K = sp.csr_matrix(((self.KE.ravel()[None] * (stiff[self.act] / self.E)[:, None]).ravel(), (self.iK, self.jK)),
                           shape=(self.grid.ndof,) * 2)[self.free][:, self.free]
         f = self.F[self.free]
         if len(f) < DIRECT_MAX_DOF:
@@ -228,8 +247,9 @@ def optimize(prob, log):
     history = []
     for it in range(cfg["iteraciones_max"]):
         u, _ = prob.solve(phys, p)
-        ue = u[g.edof]                                         # (elementos, 24, casos)
-        ce = np.einsum("ijc,jk,ikc->i", ue, prob.KE, ue)      # energia con material solido, sumada sobre los casos
+        ue = u[g.edof[prob.act]]                               # (elementos con material posible, 24, casos)
+        ce = np.zeros(n)
+        ce[prob.act] = np.einsum("ijc,jk,ikc->i", ue, prob.KE, ue)   # energia con material solido, sumada sobre los casos
         compliance = float(((E_MIN_RATIO + phys ** p * (1 - E_MIN_RATIO)) * ce).sum())
         dc = -p * phys ** (p - 1) * (1 - E_MIN_RATIO) * ce
         dc = H.T @ (dom * dc / Hs)                             # regla de la cadena del filtro de densidad
@@ -252,27 +272,88 @@ def optimize(prob, log):
     return phys, np.array(history)
 
 
+def inside_grid(mesh, grid):
+    """Centros de la malla dentro de la superficie. Cerrada: paridad de rayos en z; si no, numero de giro."""
+    if not mesh.is_watertight:
+        return winding_number(mesh, grid.centers) > 0.5
+    h, (nx, ny, nz) = grid.h, grid.nel
+    tri = mesh.triangles
+    off = np.array([0.5 + 1.234567e-4, 0.5 + 2.345678e-4]) * h  # corrimiento minimo: ningun rayo pasa por una arista
+    lo, hi = tri[:, :, :2].min(1), tri[:, :, :2].max(1)
+    i0 = np.clip(np.ceil((lo - off) / h), 0, None).astype(int)
+    i1 = np.minimum(np.floor((hi - off) / h).astype(int), [nx - 1, ny - 1])
+    n = np.clip(i1 - i0 + 1, 0, None)
+    cnt = n[:, 0] * n[:, 1]
+    tid = np.repeat(np.arange(len(tri)), cnt)                   # un par (triangulo, columna) por cada columna que cubre
+    k = np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    ii, jj = i0[tid, 0] + k // n[tid, 1], i0[tid, 1] + k % n[tid, 1]
+    p = np.stack([ii, jj], 1) * h + off
+    a, b, c = tri[tid, 0], tri[tid, 1], tri[tid, 2]
+    cross = lambda u, v: u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    area = cross(b[:, :2] - a[:, :2], c[:, :2] - a[:, :2])
+    ok = np.abs(area) > 1e-12                                   # triangulos verticales: el rayo no los corta
+    lb = np.where(ok, cross(p - a[:, :2], c[:, :2] - a[:, :2]) / np.where(ok, area, 1), -1)
+    lc = np.where(ok, cross(b[:, :2] - a[:, :2], p - a[:, :2]) / np.where(ok, area, 1), -1)
+    hit = ok & (lb >= 0) & (lc >= 0) & (lb + lc <= 1)
+    z = ((1 - lb - lc) * a[:, 2] + lb * b[:, 2] + lc * c[:, 2])[hit]
+    col = (ii + nx * jj)[hit]
+    span = max(nz * h, z.max() - z.min()) + 1 if len(z) else 1.0
+    zmin = min(0.0, z.min()) if len(z) else 0.0
+    key = np.sort(col + 0.999 * (z - zmin) / span)              # columna entera + altura normalizada en [0, 1)
+    cz = (np.arange(nz) + 0.5) * h
+    qcol = np.arange(nx * ny)
+    below = np.searchsorted(key, qcol[:, None] + 0.999 * (cz[None] - zmin) / span) - np.searchsorted(key, qcol)[:, None]
+    vol = (below % 2 == 1).reshape(ny, nx, nz).transpose(1, 0, 2)   # columna = i + nx*j
+    return vol.ravel(order="F")
+
+
+def winding_number(mesh, points, chunk=128):
+    """Numero de giro generalizado (Jacobson et al. 2013): ~1 dentro y ~0 fuera, tolera mallas no cerradas."""
+    tri = mesh.triangles
+    w = np.zeros(len(points))
+    lo, hi = mesh.bounds
+    todo = np.flatnonzero(np.all((points >= lo) & (points <= hi), 1))   # fuera de la caja: 0
+    for start in range(0, len(todo), chunk):
+        idx = todo[start:start + chunk]
+        a, b, c = (tri[None, :, k] - points[idx, None] for k in range(3))
+        la, lb, lc = (np.linalg.norm(v, axis=-1) for v in (a, b, c))
+        det = np.einsum("pfi,pfi->pf", a, np.cross(b, c))
+        den = la * lb * lc + (a * b).sum(-1) * lc + (b * c).sum(-1) * la + (c * a).sum(-1) * lb
+        w[idx] = np.arctan2(det, den).sum(1) / (2 * np.pi)   # angulo solido / 4 pi
+    return np.abs(w)
+
+
 def check_design(prob, mesh):
     """Analiza la pieza que se imprime: macizo el elemento cuyo centro queda dentro del STL."""
-    solid = mesh.contains(prob.grid.centers).astype(float)
+    solid = inside_grid(mesh, prob.grid).astype(float)
+    report = analyze(prob, solid, float(mesh.volume))          # volumen exacto de la superficie, no de los voxeles
+    report["piezas_sueltas"] = len(mesh.split(only_watertight=False)) - 1
+    return solid, report
+
+
+def analyze(prob, solid, vol_mm3):
     u, stiff = prob.solve(solid, 1.0)
     vm_all = prob.von_mises(u, stiff)
     vm = vm_all[solid > 0]
     margin = prob.cfg["seguridad"]["margen_apoyo_mm"]          # la esquina de un apoyo rigido es una singularidad
     near = np.zeros(len(solid), bool)
     for fix in prob.cfg["fijos"]:
-        lo, hi = np.asarray(fix["caja_mm"], float)
-        near |= np.all((prob.grid.centers >= lo - margin) & (prob.grid.centers <= hi + margin), -1)
+        if "caja_mm" in fix:
+            lo, hi = np.asarray(fix["caja_mm"], float)
+            near |= np.all((prob.grid.centers >= lo - margin) & (prob.grid.centers <= hi + margin), -1)
+        else:
+            from scipy.ndimage import binary_dilation
+            grow = int(np.ceil(margin / prob.grid.h))
+            vol = prob.grid.as_volume(prob.region_elements(fix))
+            near |= (binary_dilation(vol, iterations=grow) if grow else vol).ravel(order="F")
     vm_far = vm_all[(solid > 0) & ~near].max()
     mat = prob.cfg["material"]
-    vol_mm3 = float(mesh.volume)                               # volumen exacto de la superficie, no de los voxeles
-    return solid, dict(volumen_mm3=vol_mm3, masa_g=vol_mm3 * mat["densidad_g_cm3"] / 1000,
+    return dict(volumen_mm3=vol_mm3, masa_g=vol_mm3 * mat["densidad_g_cm3"] / 1000,
                        fraccion_solida=float(solid.mean()), flexibilidad_N_mm=float((prob.F * u).sum()),
                        desplazamiento_max_mm=float(np.linalg.norm(u.reshape(-1, 3, u.shape[1]), axis=1).max()),
                        von_mises_max_MPa=float(vm.max()), von_mises_p99_MPa=float(np.percentile(vm, 99)),
                        von_mises_max_lejos_apoyo_MPa=float(vm_far),
-                       factor_seguridad=float(mat["resistencia_MPa"] / vm_far),
-                       piezas_sueltas=len(mesh.split(only_watertight=False)) - 1)
+                       factor_seguridad=float(mat["resistencia_MPa"] / vm_far))
 
 
 def export_surface(grid, phys, threshold, path):
@@ -329,8 +410,8 @@ def main():
     if "dominio_stl" in cfg:                                   # la pieza original con la misma malla y cargas
         import trimesh
         part = trimesh.load(Path(__file__).parent.parent / cfg["dominio_stl"]["archivo"])
-        part.apply_translation(cfg["dominio_stl"]["origen_mm"])
-        report["original"] = check_design(prob, part)[1]
+        vol = part.volume if part.is_watertight else (~prob.void).sum() * prob.grid.h ** 3
+        report["original"] = analyze(prob, (~prob.void).astype(float), float(vol))
         report["ahorro_masa"] = 1 - report["masa_g"] / report["original"]["masa_g"]
         mesh.copy().apply_translation(-np.asarray(cfg["dominio_stl"]["origen_mm"], float)).export(
             out / f"{cfg['nombre']}_montaje.stl")                # mismo marco que el STL original: sustituye al del robot

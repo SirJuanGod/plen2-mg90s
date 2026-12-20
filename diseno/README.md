@@ -8,7 +8,7 @@ Optimización topológica 3D por densidad (SIMP), con filtro de densidad y crite
 pip install numpy scipy pyamg trimesh rtree scikit-image matplotlib
 python diseno/topologia.py diseno/casos/mensula.json   # resultados en diseno/resultados/mensula
 python diseno/test_topologia.py                        # pruebas contra soluciones analíticas
-python diseno/cargas_mujoco.py left_thigh_roll left_thigh_yaw --robots 4 --salida diseno/resultados/cargas_cadera_izq.json
+python diseno/cargas_mujoco.py --robots 4 --salida diseno/resultados/cargas.npz
 python diseno/topologia.py diseno/casos/cadera_izq.json  # soporte real de la cadera
 ```
 
