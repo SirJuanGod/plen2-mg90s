@@ -144,6 +144,7 @@ python ML/kaggle/launch.py --hours 3
 python ML/kaggle/launch.py --bench
 python ML/kaggle/launch.py --hours 3 --train "--recompensa pid --tilt angles" --nombre plen2-pid
 python ML/kaggle/launch.py --hours 3 --train "--recompensa pid --tilt angles" --nombre plen2-pid --semillas 0 1 2   # un notebook por semilla (Kaggle corre 2 GPU a la vez)
+python ML/kaggle/launch.py --hours 5.5 --continuar ML/kaggle_out/plen2-pid-s1 --nombre plen2-pid-s1-cont --train "--recompensa pid --tilt angles --seed 1 --iters 2500 --patience 5 --empeora 0.02"   # sigue una corrida; corta si no mejora en 500 iteraciones o cae 2 puntos
 kaggle kernels logs -f <usuario>/plen2-gpu
 kaggle kernels output <usuario>/plen2-gpu -p ML/kaggle_out/<nombre>
 ```

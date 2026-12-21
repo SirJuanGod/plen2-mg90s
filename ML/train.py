@@ -163,6 +163,8 @@ def main():
     ap.add_argument("--hours", type=float, default=1.0)
     ap.add_argument("--iters", type=int, default=0, help="iteraciones maximas de esta corrida (0: solo limite de tiempo)")
     ap.add_argument("--patience", type=int, default=10, help="validaciones seguidas sin mejora antes de parar (0: nunca)")
+    ap.add_argument("--empeora", type=float, default=0.0,
+                    help="para si la validacion cae mas que esto bajo la mejor (0.02 = 2 puntos, ~3 errores estandar; 0: nunca)")
     ap.add_argument("--envs", type=int, default=512 if DEVICE == "cpu" else 4096, help="robots por GPU")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
@@ -197,7 +199,8 @@ def main():
         if RANK == 0:
             report(it)
         stop = torch.tensor(time.time() - start > args.hours * 3600 or 0 < args.iters <= it - first
-                            or 0 < args.patience <= state["stale"], dtype=torch.int, device=DEVICE)
+                            or 0 < args.patience <= state["stale"]
+                            or 0 < args.empeora < state["best"] - state["valid"], dtype=torch.int, device=DEVICE)
         if runner.is_distributed:                              # si uno para solo, el otro se queda esperandolo
             torch.distributed.broadcast(stop, src=0)
         if stop:

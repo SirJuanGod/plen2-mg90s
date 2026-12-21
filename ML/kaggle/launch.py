@@ -18,6 +18,7 @@ ap.add_argument("--hours", type=float, default=3.0)
 ap.add_argument("--bench", action="store_true")
 ap.add_argument("--train", default="", help='argumentos extra para train.py, p. ej. "--recompensa pid --tilt angles"')
 ap.add_argument("--nombre", default="plen2-gpu", help="nombre del notebook de Kaggle")
+ap.add_argument("--continuar", help="carpeta con last.pt (p. ej. ML/kaggle_out/plen2-pid-s1): se sigue entrenando con --resume")
 ap.add_argument("--semillas", type=int, nargs="+", help="un notebook por semilla (<nombre>-s<k>, train.py --seed k) "
                 "con el mismo dataset, para comparar recompensas con al menos 3 corridas por brazo")
 args = ap.parse_args()
@@ -30,6 +31,11 @@ with tempfile.TemporaryDirectory() as tmp:
     data, files = Path(tmp) / "data", Path(tmp) / "PLEN2"
     for f in FOLDERS:
         shutil.copytree(ROOT / f, files / f, ignore=SKIP)
+    if args.continuar:                                         # run.py agrega --resume al ver ML/runs/base/last.pt
+        base = files / "ML/runs/base"
+        base.mkdir(parents=True)
+        for f in ("last.pt", "log.csv", "calidad.csv"):
+            shutil.copy(Path(args.continuar) / f, base / f)
     data.mkdir()
     # Kaggle rechaza sin avisar el dataset si lo descomprime; con extension .bin lo guarda tal cual
     Path(shutil.make_archive(str(data / "PLEN2"), "zip", files)).rename(data / "PLEN2.bin")
