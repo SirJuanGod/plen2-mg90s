@@ -1,0 +1,492 @@
+[
+  {
+    "pieza": "stl-mg90s/ankle_left_front.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 1,
+    "placas": [
+      "z: 1 octogonos"
+    ],
+    "masa_original_g": 1.2750373927783694,
+    "masa_nueva_g": 1.0821386634756778,
+    "ahorro": 0.15128868407722218,
+    "factor_seguridad": 2.4606959686703727,
+    "usos": [
+      {
+        "uso": "left_foot_roll/ankle_left_front en left_foot_roll",
+        "factor_seguridad": 2.4606959686703727,
+        "original": 2.4635566927198256,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 15%, FS 2.46 (minimo 2.22), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/ankle_right_front.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 1,
+    "placas": [
+      "z: 1 octogonos"
+    ],
+    "masa_original_g": 1.2749721765433344,
+    "masa_nueva_g": 1.0820734246627957,
+    "ahorro": 0.15129644036901257,
+    "factor_seguridad": 2.83177781046029,
+    "usos": [
+      {
+        "uso": "right_foot_roll/ankle_right_front en right_foot_roll",
+        "factor_seguridad": 2.83177781046029,
+        "original": 2.8331470808662287,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 15%, FS 2.83 (minimo 2.55), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/ankle_left_back.stl",
+    "estado": "original: ningun patron cumple",
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 12%, FS 0.90 (minimo 2.51), sueltas 0",
+      "pared 3.0 mm: 1 agujeros, ahorro 8%, FS 1.29 (minimo 2.51), sueltas 0",
+      "pared 4.0 mm: 1 agujeros, ahorro 4%, FS 1.53 (minimo 2.51), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/ankle_right_back.stl",
+    "estado": "original: ningun patron cumple",
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 12%, FS 1.06 (minimo 2.84), sueltas 0",
+      "pared 3.0 mm: 1 agujeros, ahorro 8%, FS 1.51 (minimo 2.84), sueltas 0",
+      "pared 4.0 mm: 1 agujeros, ahorro 4%, FS 1.80 (minimo 2.84), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/chest.stl",
+    "estado": "original: la STL no es cerrada, no se puede restar con exactitud"
+  },
+  {
+    "pieza": "stl-mg90s/elbow_back.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 1,
+    "placas": [
+      "y: 1 octogonos"
+    ],
+    "masa_original_g": 1.7290765690967813,
+    "masa_nueva_g": 1.6131647647284315,
+    "ahorro": 0.0670368255749938,
+    "factor_seguridad": 243.9005942835927,
+    "usos": [
+      {
+        "uso": "left_elbow_roll/elbow_back en left_elbow_roll",
+        "factor_seguridad": 243.9005942835927,
+        "original": 277.76545343874665,
+        "piezas_sueltas": 0
+      },
+      {
+        "uso": "right_elbow_roll/elbow_back en right_elbow_roll",
+        "factor_seguridad": 320.01263716954094,
+        "original": 364.61869808370244,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 7%, FS 243.90 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/arm.stl",
+    "estado": "original: ningun patron cumple",
+    "detalle": [
+      "pared 2.0 mm: ninguna placa libre donde quepa un agujero"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/elbow_front.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 1,
+    "placas": [
+      "y: 1 octogonos"
+    ],
+    "masa_original_g": 1.921835844758552,
+    "masa_nueva_g": 1.8059240444987628,
+    "ahorro": 0.06031305981513302,
+    "factor_seguridad": 348.0806831958751,
+    "usos": [
+      {
+        "uso": "left_elbow_roll/elbow_front en left_elbow_roll",
+        "factor_seguridad": 362.6804733591156,
+        "original": 376.47096901480535,
+        "piezas_sueltas": 0
+      },
+      {
+        "uso": "right_elbow_roll/elbow_front en right_elbow_roll",
+        "factor_seguridad": 348.0806831958751,
+        "original": 497.13686515400445,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 6%, FS 348.08 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/body.stl",
+    "estado": "original: ningun patron cumple",
+    "detalle": [
+      "pared 2.0 mm: ninguna placa libre donde quepa un agujero"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/hand.stl",
+    "estado": "original: la STL no es cerrada, no se puede restar con exactitud"
+  },
+  {
+    "pieza": "stl-mg90s/knee_left.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 3,
+    "placas": [
+      "z: 3 octogonos"
+    ],
+    "masa_original_g": 5.66517928721697,
+    "masa_nueva_g": 5.523135678823794,
+    "ahorro": 0.025073100283637406,
+    "factor_seguridad": 1.9780115279949784,
+    "usos": [
+      {
+        "uso": "left_thigh_pitch/knee_left en left_thigh_pitch",
+        "factor_seguridad": 1.9780115279949784,
+        "original": 1.9715791226773633,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 3 agujeros, ahorro 3%, FS 1.98 (minimo 1.77), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/foot_right.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 23,
+    "placas": [
+      "z: 23 hexagonos"
+    ],
+    "masa_original_g": 15.209722766846435,
+    "masa_nueva_g": 12.991014499387642,
+    "ahorro": 0.14587433981998987,
+    "factor_seguridad": 11.063744412311829,
+    "usos": [
+      {
+        "uso": "right_foot_roll/foot_right en right_foot_roll",
+        "factor_seguridad": 11.063744412311829,
+        "original": 11.690888480456492,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 23 agujeros, ahorro 15%, FS 11.06 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/servo_bracket_hip_left.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 2,
+    "placas": [
+      "y: 1 octogonos",
+      "y: 1 octogonos"
+    ],
+    "masa_original_g": 3.1060284583417914,
+    "masa_nueva_g": 2.7468834924319965,
+    "ahorro": 0.11562835650949932,
+    "factor_seguridad": 5.016565918265339,
+    "usos": [
+      {
+        "uso": "left_thigh_yaw/servo_bracket_hip_left en left_thigh_yaw",
+        "factor_seguridad": 5.016565918265339,
+        "original": 7.213928820745998,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 2 agujeros, ahorro 12%, FS 5.02 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/foot_left.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 4,
+    "placas": [
+      "z: 4 hexagonos"
+    ],
+    "masa_original_g": 15.209722574363692,
+    "masa_nueva_g": 12.98295234032391,
+    "ahorro": 0.14640439515925485,
+    "factor_seguridad": 11.387575646896336,
+    "usos": [
+      {
+        "uso": "left_foot_roll/foot_left en left_foot_roll",
+        "factor_seguridad": 11.387575646896336,
+        "original": 11.47670550778023,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 4 agujeros, ahorro 15%, FS 11.39 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/servo_bracket_shoulder_left.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 2,
+    "placas": [
+      "y: 1 octogonos",
+      "y: 1 octogonos"
+    ],
+    "masa_original_g": 3.034088209141793,
+    "masa_nueva_g": 2.6749448151222333,
+    "ahorro": 0.11836946366208168,
+    "factor_seguridad": 29.80220198967018,
+    "usos": [
+      {
+        "uso": "left_shoulder_pitch/servo_bracket_shoulder_left en left_shoulder_pitch",
+        "factor_seguridad": 29.80220198967018,
+        "original": 40.78576819274812,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 2 agujeros, ahorro 12%, FS 29.80 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/shin.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 7,
+    "placas": [
+      "y: 3 octogonos",
+      "z: 3 octogonos",
+      "z: 1 octogonos"
+    ],
+    "masa_original_g": 7.3075495614884645,
+    "masa_nueva_g": 6.726222906117953,
+    "ahorro": 0.07955151730125287,
+    "factor_seguridad": 4.488468125860904,
+    "usos": [
+      {
+        "uso": "left_knee_pitch/shin en left_knee_pitch",
+        "factor_seguridad": 4.488468125860904,
+        "original": 4.762258508603965,
+        "piezas_sueltas": 0
+      },
+      {
+        "uso": "right_knee_pitch/shin en right_knee_pitch",
+        "factor_seguridad": 4.534125446827078,
+        "original": 4.81713872035743,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 7 agujeros, ahorro 8%, FS 4.49 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/servo_spacer.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 26,
+    "placas": [
+      "y: 26 hexagonos"
+    ],
+    "masa_original_g": 6.987217309063212,
+    "masa_nueva_g": 4.422775424004306,
+    "ahorro": 0.3670190537415423,
+    "factor_seguridad": 1274.6308192131235,
+    "usos": [
+      {
+        "uso": "torso/servo_spacer en torso",
+        "factor_seguridad": 1274.6308192131235,
+        "original": 1438.7655617163507,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 26 agujeros, ahorro 37%, FS 1274.63 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mochila/pack_base.stl",
+    "estado": "original: ningun patron cumple",
+    "detalle": [
+      "pared 2.0 mm: ninguna placa libre donde quepa un agujero"
+    ]
+  },
+  {
+    "pieza": "stl-mochila/pack_flap.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 57,
+    "placas": [
+      "x: 26 hexagonos",
+      "z: 31 hexagonos"
+    ],
+    "masa_original_g": 9.89442211954656,
+    "masa_nueva_g": 6.298731425260712,
+    "ahorro": 0.3634058311685039,
+    "factor_seguridad": 7477.631674603605,
+    "usos": [
+      {
+        "uso": "torso/pack_flap en torso",
+        "factor_seguridad": 7477.631674603605,
+        "original": 7478.981840049728,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 57 agujeros, ahorro 36%, FS 7477.63 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mochila/strap.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 10,
+    "placas": [
+      "x: 5 octogonos",
+      "z: 5 octogonos"
+    ],
+    "masa_original_g": 1.8080406252613694,
+    "masa_nueva_g": 1.2478257572851212,
+    "ahorro": 0.30984639401853264,
+    "factor_seguridad": 83.07232006105855,
+    "usos": [
+      {
+        "uso": "torso/strap en torso",
+        "factor_seguridad": 83.07232026313629,
+        "original": 219.90511601633355,
+        "piezas_sueltas": 0
+      },
+      {
+        "uso": "torso/strap_right en torso",
+        "factor_seguridad": 83.07232006105855,
+        "original": 219.90511604220825,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 10 agujeros, ahorro 31%, FS 83.07 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-oled/chin.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 1,
+    "placas": [
+      "y: 1 octogonos"
+    ],
+    "masa_original_g": 7.681343545523978,
+    "masa_nueva_g": 7.5452440258732985,
+    "ahorro": 0.017718191986086373,
+    "factor_seguridad": 1283.2963646714516,
+    "usos": [
+      {
+        "uso": "torso/chin en torso",
+        "factor_seguridad": 1283.2963646714516,
+        "original": 1282.8152637807789,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 1 agujeros, ahorro 2%, FS 1283.30 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-oled/head.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 22,
+    "placas": [
+      "x: 11 hexagonos",
+      "x: 11 hexagonos"
+    ],
+    "masa_original_g": 10.239463312020392,
+    "masa_nueva_g": 9.568491328584201,
+    "ahorro": 0.06552804214343133,
+    "factor_seguridad": 59.64323183938368,
+    "usos": [
+      {
+        "uso": "torso/head en torso",
+        "factor_seguridad": 59.64323183938368,
+        "original": 59.692849907109505,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 22 agujeros, ahorro 7%, FS 59.64 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mg90s/servo_box.stl",
+    "estado": "aligerada",
+    "pared_mm": 2.0,
+    "agujeros": 8,
+    "placas": [
+      "x: 4 octogonos",
+      "z: 4 hexagonos"
+    ],
+    "masa_original_g": 6.575034167222949,
+    "masa_nueva_g": 6.153746389217625,
+    "ahorro": 0.06407385380679476,
+    "factor_seguridad": 3.5250880515703065,
+    "usos": [
+      {
+        "uso": "left_foot_pitch/servo_box en left_foot_pitch",
+        "factor_seguridad": 3.5250880515703065,
+        "original": 3.5122188928868674,
+        "piezas_sueltas": 0
+      },
+      {
+        "uso": "right_thigh_roll/servo_box en right_thigh_roll",
+        "factor_seguridad": 11.431837488784694,
+        "original": 11.431837488784694,
+        "piezas_sueltas": 0
+      }
+    ],
+    "detalle": [
+      "pared 2.0 mm: 8 agujeros, ahorro 6%, FS 3.53 (minimo 3.00), sueltas 0"
+    ]
+  },
+  {
+    "pieza": "stl-mochila/pack.stl",
+    "estado": "original: no se pudo verificar (el solver no convergio: 5.64e-02)",
+    "detalle": []
+  },
+  {
+    "pieza": "stl-mg90s/knee_right.stl",
+    "estado": "espejo de stl-mg90s/knee_left.stl en el eje z"
+  },
+  {
+    "pieza": "stl-mg90s/servo_box_mirror.stl",
+    "estado": "espejo de stl-mg90s/servo_box.stl en el eje x"
+  },
+  {
+    "pieza": "stl-mg90s/servo_bracket_hip_right.stl",
+    "estado": "espejo de stl-mg90s/servo_bracket_hip_left.stl en el eje z"
+  },
+  {
+    "pieza": "stl-mg90s/servo_bracket_shoulder_right.stl",
+    "estado": "espejo de stl-mg90s/servo_bracket_shoulder_left.stl en el eje z"
+  }
+]
