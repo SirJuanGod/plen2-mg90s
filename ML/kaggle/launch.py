@@ -16,8 +16,10 @@ SKIP = shutil.ignore_patterns("__pycache__", "runs", "*.mp4", "*.png", "policy.n
 ap = argparse.ArgumentParser()
 ap.add_argument("--hours", type=float, default=3.0)
 ap.add_argument("--bench", action="store_true")
+ap.add_argument("--train", default="", help='argumentos extra para train.py, p. ej. "--recompensa pid --tilt angles"')
+ap.add_argument("--nombre", default="plen2-gpu", help="nombre del notebook de Kaggle")
 args = ap.parse_args()
-name = "plen2-velocidad" if args.bench else "plen2-gpu"
+name = "plen2-velocidad" if args.bench else args.nombre
 # La CLI de Kaggle falla en Windows con rutas absolutas ("C:/..."): siempre se le pasa "." desde la carpeta.
 kaggle = lambda *a, cwd=None: subprocess.run(["kaggle", *a], check=True, capture_output=True, text=True, cwd=cwd).stdout
 user = next(l.split(":")[-1].strip() for l in kaggle("config", "view").splitlines() if "username" in l)
@@ -51,6 +53,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert line in code
     sha = hashlib.sha256((data / "PLEN2.bin").read_bytes()).hexdigest()
     code = code.replace(line, f'HOURS, BENCH, SHA = {args.hours}, {args.bench}, "{sha}"')
+    assert "TRAIN_ARGS = []" in code
+    code = code.replace("TRAIN_ARGS = []", f"TRAIN_ARGS = {args.train.split()!r}")
     (kernel / "run.py").write_text(code, encoding="utf-8")
     (kernel / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{user}/{name}", "title": name, "code_file": "run.py", "language": "python",

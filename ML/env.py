@@ -38,6 +38,16 @@ WEIGHTS = dict(posture=2.0, balance=1.0, steady=0.5, height=0.4, stepping=0.5, s
                jerk=-0.25, slip=-0.3, effort=-0.1, impact=-0.1, drift=0.4)
 DRIFT_TAU = 1.0                                                # s: memoria de la integral de inclinacion
 DRIFT_SIGMA = 0.08                                             # rad: inclinacion media aceptada (~4.6 grados)
+# --- Recompensa PID: r = KP*P(dts) + KI*I(dts) + KD*D(dts) (Env(..., reward="pid")); cada distribucion en [0, 1] ---
+PID_GAINS = dict(P=2.0, I=1.0, D=1.0)
+P_PARTS = dict(tilt=(3.0, 0.15), support=(2.0, 0.012), joints=(1.5, 0.10), height=(1.0, 0.015), load=(1.0, 0.25),
+               action=(0.5, 0.40))                             # error: (peso, escala). Escalas en rad, m, rad, m, fraccion, fraccion
+I_TAUS = (0.3, 2.0)                                            # s: memoria corta (rafagas) y larga (sesgo de estado estable)
+I_PARTS = dict(tilt=(3.0, 0.06), support=(2.0, 0.008), joints=(1.5, 0.05), height=(1.0, 0.010), path=(1.0, 0.03))
+I_CLAMP = 4.0                                                  # anti-windup: cada integral se satura en 4 escalas
+D_HORIZON = 0.15                                               # s: a cuanto se predice el error (prediccion temprana)
+D_FILTER = 0.05                                                # s: filtro de la derivada, como el N de un PID real
+D_PARTS = dict(tilt=(3.0, 0.15), capture=(2.0, 0.012), joints=(1.0, 3.0), action=(1.0, 0.5), spin=(1.0, 2.0))
 FALL = -20.0
 UPRIGHT = 0.5                                                  # guia amplia entre 15 y 50 grados, fuera de terms
 
@@ -156,8 +166,12 @@ def turn(axis_angle):
 
 
 class Env:
-    def __init__(self, n, slots, seed=0, realism=RANDOM, threads=None, random_start=True, warp=None, tilt="vector"):
+    def __init__(self, n, slots, seed=0, realism=RANDOM, threads=None, random_start=True, warp=None, tilt="vector",
+                 reward="clasica"):
+        assert reward in ("clasica", "pid"), reward
         self.n, self.realism, self.rng, self.random_start = n, realism, np.random.default_rng(seed), random_start
+        self.reward_kind = reward
+        self.weights = WEIGHTS if reward == "clasica" else PID_GAINS
         self.model = m = build()
         self.joints = [m.actuator(i).name for i in range(m.nu)]
         warp = cuda() if warp is None else warp
@@ -203,6 +217,11 @@ class Env:
         self.prev = np.zeros((n, 2, len(self.fix)))
         self.last_sole = np.zeros((n, 2, 3))
         self.drift = np.zeros(n)                               # integral con olvido de la inclinacion (rad)
+        self.pid = dict(                                       # estado de I(dts) y D(dts); se limpia en reset, va al critico
+            tilt=np.zeros((n, len(I_TAUS), 2)), support=np.zeros((n, len(I_TAUS), 2)),
+            joints=np.zeros((n, len(I_TAUS), m.nu)), height=np.zeros((n, len(I_TAUS))), path=np.zeros((n, len(I_TAUS))),
+            e_tilt=np.zeros((n, 2)), de_tilt=np.zeros((n, 2)), e_joints=np.zeros((n, m.nu)), de_joints=np.zeros((n, m.nu)),
+            com=np.zeros((n, 2)), fresh=np.ones(n, bool))
         self.reset(np.arange(n))
         self._score(np.zeros((n, len(self.fix))))             # define terms, load, off y height para critic()
 
@@ -285,6 +304,8 @@ class Env:
         self.b.forward(ids)
         self.prev[ids] = 0
         self.drift[ids] = 0
+        for key, value in self.pid.items():
+            value[ids] = key == "fresh"                        # integrales y derivadas a 0; la primera derivada no cuenta
         self.last_sole[ids] = self.site[np.ix_(ids, self.sole)]
         self.tilt.reset(ids, up * pi.G)
         self.eyes.reset(ids, up)
@@ -315,7 +336,17 @@ class Env:
             (r["mass"] * 5 - 5, "one"), (r["com"] * 100, "vec"), (r["mu"], "one"), (r["floor"] * 50, "one"),
             ((r["mount"] - np.eye(3)).reshape(n, 9) * 20, "sensor_mat"), (r["gyro_bias"] * 10, "sensor_spin"),
             (r["accel_bias"] * 3, "sensor_vec"), (r["ohm"] * 5, "one"), (r["amp"] / 5, "one"), (r["base"], "one"),
-            ((self.volt[:, None] - 1) * 5, "one")]
+            ((self.volt[:, None] - 1) * 5, "one")] + self.pid_blocks()
+
+    def pid_blocks(self):
+        """Estado interno de I(dts) y D(dts): sin el, la recompensa no seria markoviana para el critico."""
+        if self.reward_kind != "pid":
+            return []
+        s, k = self.pid, len(I_TAUS)
+        return [(s["tilt"] / I_PARTS["tilt"][1] / I_CLAMP, "plane"), (s["support"] / I_PARTS["support"][1] / I_CLAMP, "plane"),
+                *[(s["joints"][:, i] / I_PARTS["joints"][1] / I_CLAMP, "joints") for i in range(k)],
+                (s["height"] / I_PARTS["height"][1] / I_CLAMP, "one"), (s["path"] / I_PARTS["path"][1] / I_CLAMP, "one"),
+                (s["de_tilt"] * D_HORIZON / D_PARTS["tilt"][1], "plane"), (s["de_joints"] / D_PARTS["joints"][1], "joints")]
 
     def critic(self):
         return np.concatenate([v.reshape(self.n, -1) for v, _ in self.critic_blocks()], -1)
@@ -424,10 +455,82 @@ class Env:
             effort=(effort ** 2).mean(-1),
             impact=np.clip(self.load.sum(-1) - 1.6, 0, 3),
             drift=np.exp(-(self.drift / DRIFT_SIGMA) ** 2))   # deriva lenta que posture no castiga; va al critico
+        self.upright = self.terms["posture"]                   # calidad del seguimiento para el curriculo de train.py
+        if self.reward_kind == "pid":
+            self.terms = self._pid(up, now, last, older, move, touch, local, size)
         self.prev[:, 1], self.prev[:, 0] = last, now
         self.last_sole[:] = sole
-        reward = sum(WEIGHTS[key] * value for key, value in self.terms.items()) + UPRIGHT * np.exp(-(angle / 0.5) ** 2)
+        reward = sum(self.weights[key] * value for key, value in self.terms.items())
+        if self.reward_kind == "clasica":
+            reward = reward + UPRIGHT * np.exp(-(angle / 0.5) ** 2)
         fell = (angle > np.radians(50)) | (self.height < 0.55 * self.height_ref[ref]) | ~np.isfinite(reward)
         reward = np.where(fell, FALL, np.nan_to_num(reward))
         done = self.t >= self.length[self.k] - 1
         return reward, fell, done & ~fell
+
+    def _pid(self, up, now, last, older, move, touch, local, size):
+        """P(dts), I(dts) y D(dts): tres distribuciones en [0, 1] de los errores del robot frente a la coreografia.
+
+        Cada distribucion junta varios errores con nucleos gaussianos k = exp(-(e/escala)^2) y los agrega con la media
+        de la media aritmetica y la geometrica ponderadas: la aritmetica da gradiente aunque falle un error, la
+        geometrica exige que ninguno se dispare.
+        """
+        s, n, ref, dt = self.pid, self.n, (self.k, self.t), pi.DT
+        R = self.R
+        # errores en ejes del torso (pitch, roll): el signo dice hacia donde cae, no solo cuanto
+        e_tilt = np.einsum("nij,ni->nj", R, up - self.up_ref[ref])[:, :2]
+        e_support = np.sign(local) * np.maximum(np.abs(local) - size, 0)   # CoM fuera de la zona segura sobre el pie
+        e_joints = self.qpos[:, self.qadr] - self.track[ref] - self.robot["zero"]
+        e_height = self.height - self.height_ref[ref]
+        e_load = self.load / self.load.sum(-1, keepdims=True).clip(0.1) - self.load_ref[ref]
+
+        def blend(parts, raw):
+            # nucleo gaussiano por error; las integrales traen un eje de memorias (n, 2) que se promedia
+            values = {key: np.exp(-np.square(e / parts[key][1])).reshape(n, -1).mean(-1) for key, e in raw.items()}
+            w = np.array([parts[k][0] for k in values])
+            k = np.stack([values[key] for key in values], -1).clip(1e-6, 1)
+            arith = (k * w).sum(-1) / w.sum()
+            geom = np.exp((np.log(k) * w).sum(-1) / w.sum())
+            return 0.5 * (arith + geom)
+
+        # P: error instantaneo de la accion concatenada (estado que deja + correccion que pide)
+        raw = self.pid_raw = dict(P=dict(
+            tilt=np.linalg.norm(e_tilt, axis=-1), support=np.linalg.norm(e_support, axis=-1),
+            joints=np.sqrt((e_joints ** 2).mean(-1)), height=e_height, load=np.abs(e_load).mean(-1),
+            action=np.sqrt((now ** 2).mean(-1))))
+        P = blend(P_PARTS, raw["P"])
+
+        # I: integrales con olvido en dos memorias, en el tiempo y a lo largo del camino que recorren los pies
+        lam = np.exp(-dt / np.array(I_TAUS))
+        def integrate(key, e):
+            limit = I_CLAMP * I_PARTS[key][1]
+            shape = (1, -1) + (1,) * (e.ndim - 1)
+            s[key] = np.clip(lam.reshape(shape) * s[key] + (1 - lam.reshape(shape)) * e[:, None], -limit, limit)
+            return s[key]
+        tilt_i, support_i = integrate("tilt", e_tilt), integrate("support", e_support)
+        joints_i, height_i = integrate("joints", e_joints), integrate("height", e_height)
+        step = (move * touch).sum(-1) * dt                     # m que resbalan los pies apoyados en este paso
+        s["path"] = np.clip(lam * s["path"] + step[:, None], 0, I_CLAMP * I_PARTS["path"][1])   # error por posicion
+        raw["I"] = dict(tilt=np.linalg.norm(tilt_i, axis=-1), support=np.linalg.norm(support_i, axis=-1),
+                        joints=np.sqrt((joints_i ** 2).mean(-1)), height=height_i, path=s["path"].copy())
+        I = blend(I_PARTS, raw["I"])
+
+        # D: derivadas filtradas para predecir el error D_HORIZON s antes de que ocurra
+        a = dt / (D_FILTER + dt)
+        fresh = s["fresh"][:, None]
+        for key, e in (("tilt", e_tilt), ("joints", e_joints)):
+            diff = np.where(fresh, 0.0, (e - s[f"e_{key}"]) / dt)
+            s[f"de_{key}"] = (1 - a) * s[f"de_{key}"] + a * diff
+            s[f"e_{key}"] = e
+        com = self.com[:, self.torso, :2]
+        v_com = np.where(fresh, 0.0, (com - s["com"]) / dt)
+        s["com"] = com.copy()                                  # com es vista del buffer de MuJoCo
+        omega = np.sqrt(pi.G / np.maximum(self.height, 0.05))  # punto de captura: donde hay que pisar para frenar
+        capture = np.linalg.norm(np.maximum(np.abs(local + v_com / omega[:, None]) - size, 0), axis=-1)
+        s["fresh"][:] = False
+        raw["D"] = dict(tilt=np.linalg.norm(e_tilt + D_HORIZON * s["de_tilt"], axis=-1), capture=capture,
+                        joints=np.sqrt((s["de_joints"] ** 2).mean(-1)),
+                        action=np.sqrt(((now - last) ** 2).mean(-1) + ((now - 2 * last + older) ** 2).mean(-1)),
+                        spin=np.linalg.norm(self.qvel[:, 3:5], axis=-1))
+        D = blend(D_PARTS, raw["D"])
+        return dict(P=P, I=I, D=D)

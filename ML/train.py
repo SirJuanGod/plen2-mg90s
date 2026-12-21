@@ -16,7 +16,7 @@ from rsl_rl.runners import OnPolicyRunner
 from tensordict import TensorDict
 from torch import nn
 
-from env import ROOT, WEIGHTS, Env, pi
+from env import ROOT, Env, pi
 from evaluate import TRAIN, run
 
 RUNS = Path(__file__).parent / "runs"
@@ -49,8 +49,8 @@ def mirror_tables(env):
 
 class PlenEnv(VecEnv):
 
-    def __init__(self, n, seed, tilt):
-        self.env = e = Env(n, TRAIN, seed=seed, tilt=tilt)
+    def __init__(self, n, seed, tilt, reward):
+        self.env = e = Env(n, TRAIN, seed=seed, tilt=tilt, reward=reward)
         self.num_envs, self.num_actions, self.device, self.cfg = n, len(pi.CORRECTED), DEVICE, {}
         self.max_episode_length = int(e.length.max())
         self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=DEVICE)
@@ -60,7 +60,7 @@ class PlenEnv(VecEnv):
         self.quality = np.full(len(e.slots), 0.5)
         self.seen = np.zeros((2, len(e.slots)))
         self.posture = np.zeros((2, n))
-        self.totals = dict(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
+        self.totals = dict(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in e.weights})
         e.step(np.zeros((n, self.num_actions)))
 
     def tensor(self, x):
@@ -75,7 +75,7 @@ class PlenEnv(VecEnv):
         e = self.env
         reward, fell, over = e.step(actions.cpu().numpy())
         ended = fell | over                                    # acabar la coreografia no es fracasar: rsl_rl lo estima
-        self.posture += [e.terms["posture"], np.ones(e.n)]
+        self.posture += [e.upright, np.ones(e.n)]
         done = np.where(fell, 0, self.posture[0] / self.posture[1])[ended]
         np.add.at(self.seen, (slice(None), e.k[ended]), [done, np.ones(len(done))])
         self.posture[:, ended] = 0
@@ -85,7 +85,7 @@ class PlenEnv(VecEnv):
         t = self.totals
         t["reward"], t["falls"], t["steps"] = t["reward"] + reward.mean() / 5, t["falls"] + fell.sum(), t["steps"] + 1
         for key, value in e.terms.items():
-            t[key] += WEIGHTS[key] * float(np.nanmean(value))
+            t[key] += e.weights[key] * float(np.nanmean(value))
         return self.get_observations(), self.tensor(reward / 5), torch.as_tensor(ended, device=DEVICE), {"time_outs": self.tensor(over)}
 
     def level(self):
@@ -146,12 +146,12 @@ class TimeUp(Exception):
     pass
 
 
-def make(envs, seed, tilt):
+def make(envs, seed, tilt, reward):
     if DEVICE != "cpu":
         import warp as wp
         wp.set_device(DEVICE)
     torch.manual_seed(seed + 1000 * RANK)
-    env = PlenEnv(envs, seed + 1000 * RANK, tilt)
+    env = PlenEnv(envs, seed + 1000 * RANK, tilt, reward)
     runner = OnPolicyRunner(env, CONFIG, log_dir=None, device=DEVICE)
     norm = runner.alg.get_policy().obs_normalizer
     norm.forward = lambda x, f=norm.forward: f(x).clamp(-5, 5)     # igual que pi.Network en la Raspberry
@@ -170,10 +170,13 @@ def main():
     ap.add_argument("--warmup", type=int, help=f"iteraciones con el actor congelado (por defecto {WARMUP} con --finetune, 0 si no)")
     ap.add_argument("--finetune", help="checkpoint .pt del que se toma solo el actor; el critico se entrena solo las primeras 100 iteraciones")
     ap.add_argument("--tilt", choices=tuple(pi.IMU_SIZES), default="vector", help="entrada de inclinacion de la red")
+    ap.add_argument("--recompensa", choices=("clasica", "pid"), default="clasica",
+                    help="pid: r = KP*P(dts) + KI*I(dts) + KD*D(dts) (ver ML/env.py); entrene desde cero, sin --finetune")
     args = ap.parse_args()
+    assert not (args.recompensa == "pid" and args.finetune), "la recompensa pid se entrena desde cero"
     out = RUNS / args.name
     out.mkdir(parents=True, exist_ok=True)
-    env, runner = make(args.envs, args.seed, args.tilt)
+    env, runner = make(args.envs, args.seed, args.tilt, args.recompensa)
     if args.resume:
         runner.load(str(out / "last.pt"), map_location=DEVICE)
     if args.finetune:                                          # el critico viejo no sirve: otra recompensa y otras entradas
@@ -182,7 +185,7 @@ def main():
     runner.alg.get_policy().requires_grad_(not warmup)
     first = -1 if runner.current_learning_iteration is None else runner.current_learning_iteration
     log = csv.writer(open(os.devnull if RANK else out / "log.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
-    log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *WEIGHTS])
+    log.writerow(["iteracion", "minutos", "recompensa", "caidas_por_min", "validacion", "std", "lr", *env.env.weights])
     levels = csv.writer(open(os.devnull if RANK else out / "calidad.csv", "a" if args.resume else "w", newline=""), lineterminator="\n")
     levels.writerow(["iteracion", *env.env.slots])
     start, state = time.time(), dict(best=-1.0, valid=0.0, stale=0)
@@ -217,14 +220,14 @@ def main():
             std = float(runner.alg.get_policy().distribution.std_param.detach().mean())
             minutes = (time.time() - start) / 60
             log.writerow([it, f"{minutes:.1f}", f"{t['reward'] / steps:.3f}", f"{falls:.1f}", f"{state['valid']:.3f}", f"{std:.3f}",
-                          f"{runner.alg.learning_rate:.1e}", *[f"{t[k] / steps:.3f}" for k in WEIGHTS]])
+                          f"{runner.alg.learning_rate:.1e}", *[f"{t[k] / steps:.3f}" for k in env.env.weights]])
             print(f"it {it:5} {minutes:6.1f} min  recompensa {t['reward'] / steps:6.3f}  caidas/min {falls:5.1f}  "
                   f"de pie {state['valid']:.1%} (mejor {max(state['best'], 0):.1%})  std {std:.2f}", flush=True)
             levels.writerow([it, *env.quality.round(3)])
             worst = np.argsort(env.quality)[:6]
             print(f"         calidad media {env.quality.mean():.2f}, desigualdad {env.quality.std():.3f}, peores: " +
                   "  ".join(f"{env.env.slots[k]} {env.quality[k]:.2f}" for k in worst), flush=True)
-            t.update(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in WEIGHTS})
+            t.update(reward=0.0, falls=0.0, steps=0, **{k: 0.0 for k in env.env.weights})
 
     if (args.resume or args.finetune) and not RANK:            # sin esto la primera validacion reemplaza a la red de partida
         export(runner, out / "best.npz", args.tilt)
