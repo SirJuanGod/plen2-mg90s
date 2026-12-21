@@ -165,6 +165,8 @@ def main():
     ap.add_argument("--patience", type=int, default=10, help="validaciones seguidas sin mejora antes de parar (0: nunca)")
     ap.add_argument("--empeora", type=float, default=0.0,
                     help="para si la validacion cae mas que esto bajo la mejor (0.02 = 2 puntos, ~3 errores estandar; 0: nunca)")
+    ap.add_argument("--espejo", type=float, default=0.0,
+                    help="peso de la perdida espejo (MSE entre pi(M o) y M pi(o)): obliga a la red a ser simetrica izq/der")
     ap.add_argument("--envs", type=int, default=512 if DEVICE == "cpu" else 4096, help="robots por GPU")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--name", default="base")
@@ -178,6 +180,7 @@ def main():
     assert not (args.recompensa == "pid" and args.finetune), "la recompensa pid se entrena desde cero"
     out = RUNS / args.name
     out.mkdir(parents=True, exist_ok=True)
+    CONFIG["algorithm"]["symmetry_cfg"].update(use_mirror_loss=args.espejo > 0, mirror_loss_coeff=args.espejo)
     env, runner = make(args.envs, args.seed, args.tilt, args.recompensa)
     if args.resume:
         runner.load(str(out / "last.pt"), map_location=DEVICE)
