@@ -47,10 +47,10 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         kaggle("datasets", "create", "-p", ".", cwd=data)
     print("dataset subido:", meta["id"])
-    for _ in range(60):
+    for _ in range(20):                                       # cada 30 s: Kaggle responde 429 si se consulta mas seguido
         if meta["id"] in kaggle("datasets", "list", "--mine", "-s", meta["title"]):
             break
-        time.sleep(10)
+        time.sleep(30)
     else:
         raise SystemExit("El dataset no termino de procesarse; vuelva a lanzar en unos minutos")
 
