@@ -224,14 +224,14 @@
     "pieza": "stl-mg90s/foot_left.stl",
     "estado": "aligerada",
     "pared_mm": 2.0,
-    "agujeros": 4,
+    "agujeros": 23,
     "placas": [
-      "z: 4 hexagonos"
+      "z: 23 hexagonos (espejo de foot_right)"
     ],
     "masa_original_g": 15.209722574363692,
-    "masa_nueva_g": 12.98295234032391,
-    "ahorro": 0.14640439515925485,
-    "factor_seguridad": 11.387575646896336,
+    "masa_nueva_g": 12.991014399888392,
+    "ahorro": 0.1458743355526404,
+    "factor_seguridad": 10.810468928697295,
     "usos": [
       {
         "uso": "left_foot_roll/foot_left en left_foot_roll",
@@ -241,7 +241,7 @@
       }
     ],
     "detalle": [
-      "pared 2.0 mm: 4 agujeros, ahorro 15%, FS 11.39 (minimo 3.00), sueltas 0"
+      "agujeros reflejados de foot_right para que los pies sean iguales"
     ]
   },
   {
