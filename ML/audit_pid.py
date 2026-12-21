@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from env import D_FILTER, D_HORIZON, D_PARTS, I_CLAMP, I_PARTS, I_TAUS, P_PARTS, RANDOM, ROOT, Env, pi
+from env import D_FILTER, D_HORIZON, D_PARTS, I_CLAMP, I_PARTS, I_TAUS, P_PARTS, PID_FLOOR, RANDOM, ROOT, Env, pi
 from evaluate import TRAIN, nothing
 
 PARTS = dict(P=P_PARTS, I=I_PARTS, D=D_PARTS)
@@ -52,23 +52,28 @@ def collect(controller):
 
 
 def report(raw, label):
+    """Percentiles del error medido en escalas (z = |e| / escala, peor eje), nucleo, saturacion, piso y AUC."""
     out = {}
     for term, parts in PARTS.items():
         for key, (weight, scale) in parts.items():
-            e = np.abs(raw[term][key]).reshape(len(label), -1)           # I trae (pasos, 2 memorias)
-            k = np.exp(-np.square(e / scale)).mean(-1)
-            q = np.percentile(e, [10, 50, 90, 99])
+            z = np.abs(raw[term][key] / np.array(scale)).reshape(len(label), -1)   # por eje y memoria
+            k = np.exp(-np.square(z)).mean(-1)
+            q = np.percentile(z.max(-1), [10, 50, 90, 99])
             out[f"{term}.{key}"] = dict(
-                escala=scale, peso=weight, p10=q[0], p50=q[1], p90=q[2], p99=q[3],
-                k_p50=float(np.exp(-(q[1] / scale) ** 2)), k_p90=float(np.exp(-(q[2] / scale) ** 2)),
-                saturado=float((k > 0.95).mean()), muerto=float((k < 0.05).mean()),
-                auc=float(auc(-k, label)),                                # nucleo bajo = error alto -> avisa caida
-                escala_sugerida=float(q[2] / np.sqrt(np.log(2))))         # pone k(p90) = 0.5
+                escala=np.atleast_1d(scale).tolist(), peso=weight, z_p10=q[0], z_p50=q[1], z_p90=q[2], z_p99=q[3],
+                k_p50=float(np.exp(-q[1] ** 2)), k_p90=float(np.exp(-q[2] ** 2)),
+                saturado=float((k > 0.95).mean()), en_piso=float((k <= PID_FLOOR).mean()),
+                auc=float(auc(-k, label)))                                # nucleo bajo = error alto -> avisa caida
     return out
 
 
+def exploring(obs, rng=np.random.default_rng(SEED)):
+    """Lo que ve PPO al empezar desde cero: politica nula + ruido gaussiano con init_std = 0.2 (train.py)."""
+    return rng.normal(0, 0.2, (len(obs), len(pi.CORRECTED)))
+
+
 def main():
-    controllers = {"postura fija": nothing}
+    controllers = {"postura fija": nothing, "exploracion inicial": exploring}
     policy = ROOT / "src" / "pi" / "policy.npz"
     if policy.exists():
         controllers["red"] = pi.Network(str(policy))
@@ -77,10 +82,10 @@ def main():
         raw, label, standing, h = collect(controller)
         result[name] = dict(de_pie=standing, pasos=len(label), pasos_antes_de_caer=int(label.sum()), parts=report(raw, label))
         print(f"\n{name}: {standing:.1%} de pie, {len(label)} pasos, {label.sum()} a <= {WARN} s de caer")
-        print(f"  {'error':14}{'escala':>8}{'p50':>9}{'p90':>9}{'p99':>9}{'k(p50)':>8}{'k(p90)':>8}{'sat':>6}{'muerto':>7}{'AUC':>6}")
+        print(f"  {'error':12}{'escala':>14}{'z p50':>7}{'z p90':>7}{'z p99':>7}{'k(p50)':>7}{'k(p90)':>7}{'sat':>6}{'piso':>6}{'AUC':>6}")
         for key, v in result[name]["parts"].items():
-            print(f"  {key:14}{v['escala']:8.3f}{v['p50']:9.4f}{v['p90']:9.4f}{v['p99']:9.4f}{v['k_p50']:8.2f}"
-                  f"{v['k_p90']:8.2f}{v['saturado']:6.0%}{v['muerto']:7.0%}{v['auc']:6.2f}")
+            print(f"  {key:12}{'/'.join(f'{x:g}' for x in v['escala']):>14}{v['z_p50']:7.2f}{v['z_p90']:7.2f}{v['z_p99']:7.2f}"
+                  f"{v['k_p50']:7.2f}{v['k_p90']:7.2f}{v['saturado']:6.0%}{v['en_piso']:6.0%}{v['auc']:6.2f}")
     # constantes fisicas con las que se comparan tau, horizonte y filtro
     omega = np.sqrt(pi.G / h)
     physics = dict(DT=pi.DT, altura_torso=h, omega=float(omega), tiempo_caida_1_over_omega=float(1 / omega),

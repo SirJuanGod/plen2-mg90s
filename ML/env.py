@@ -39,15 +39,23 @@ WEIGHTS = dict(posture=2.0, balance=1.0, steady=0.5, height=0.4, stepping=0.5, s
 DRIFT_TAU = 1.0                                                # s: memoria de la integral de inclinacion
 DRIFT_SIGMA = 0.08                                             # rad: inclinacion media aceptada (~4.6 grados)
 # --- Recompensa PID: r = KP*P(dts) + KI*I(dts) + KD*D(dts) (Env(..., reward="pid")); cada distribucion en [0, 1] ---
-PID_GAINS = dict(P=2.0, I=1.0, D=1.0)
-P_PARTS = dict(tilt=(3.0, 0.15), support=(2.0, 0.012), joints=(1.5, 0.10), height=(1.0, 0.015), load=(1.0, 0.25),
-               action=(0.5, 0.40))                             # error: (peso, escala). Escalas en rad, m, rad, m, fraccion, fraccion
-I_TAUS = (0.3, 2.0)                                            # s: memoria corta (rafagas) y larga (sesgo de estado estable)
-I_PARTS = dict(tilt=(3.0, 0.06), support=(2.0, 0.008), joints=(1.5, 0.05), height=(1.0, 0.010), path=(1.0, 0.03))
-I_CLAMP = 4.0                                                  # anti-windup: cada integral se satura en 4 escalas
-D_HORIZON = 0.15                                               # s: a cuanto se predice el error (prediccion temprana)
-D_FILTER = 0.05                                                # s: filtro de la derivada, como el N de un PID real
-D_PARTS = dict(tilt=(3.0, 0.15), capture=(2.0, 0.012), joints=(1.0, 3.0), action=(1.0, 0.5), spin=(1.0, 2.0))
+# Escalas tensorizadas: una por eje fisico, sacadas de la fisica del robot (LIPM con torso a 0.176 m, pie 0.042 x 0.021 m
+# con 60 % de margen, banda muerta del MG90S) o del p90 de la postura fija, nunca de la red ya entrenada (ML/audit_pid.py)
+PID_GAINS = dict(P=1.5, I=0.5, D=1.5)                          # D es lo que mejor predice la caida (AUC 0.88-0.95), I lo que peor
+TILT = (0.14, 0.07)                                            # rad (pitch, roll) = 0.6 * (0.042, 0.021) / 0.176: margen estatico
+SPIN = (0.54, 1.07)                                            # rad/s (roll, pitch) = omega * margen, omega = sqrt(g / 0.176)
+P_PARTS = dict(tilt=(3.0, TILT), support=(2.0, 0.012), joints=(1.5, 0.10), height=(1.0, 0.008))
+                                                               # error: (peso, escala). joints = q - coreografia, ya incluye la accion
+I_TAUS = (0.3, 1.0)                                            # s: memoria corta y larga; la larga no pasa del horizonte de gamma (1.3 s)
+I_PARTS = dict(tilt=(3.0, TILT), joints=(1.5, 0.10), height=(1.0, 0.008), path=(1.0, 0.03))
+I_CLAMP = 4.0                                                  # cada media se satura en 4 escalas (solo importa para el critico)
+D_HORIZON = 0.15                                               # s: prediccion del error, ~ 1/omega = 0.134 s
+D_FILTER = 0.03                                                # s: filtro de la derivada (sin ruido de sensor en la recompensa)
+D_PARTS = dict(tilt=(3.0, TILT), capture=(2.0, 0.012), joints=(1.0, 1.0), action=(1.0, 0.25), spin=(1.0, SPIN))
+                                                               # joints = derivada del error del servo (q - orden): lazo cerrado
+                                                               # action >= 0.1 (banda muerta / MAX_FIX); 0.25 y joints 1.0 dejan
+                                                               # k(p50) ~ 0.5 con el ruido inicial de PPO, no en el piso
+PID_FLOOR = 0.05                                               # piso de cada nucleo: un error disparado no apaga la media geometrica
 FALL = -20.0
 UPRIGHT = 0.5                                                  # guia amplia entre 15 y 50 grados, fuera de terms
 
@@ -218,7 +226,7 @@ class Env:
         self.last_sole = np.zeros((n, 2, 3))
         self.drift = np.zeros(n)                               # integral con olvido de la inclinacion (rad)
         self.pid = dict(                                       # estado de I(dts) y D(dts); se limpia en reset, va al critico
-            tilt=np.zeros((n, len(I_TAUS), 2)), support=np.zeros((n, len(I_TAUS), 2)),
+            tilt=np.zeros((n, len(I_TAUS), 2)),
             joints=np.zeros((n, len(I_TAUS), m.nu)), height=np.zeros((n, len(I_TAUS))), path=np.zeros((n, len(I_TAUS))),
             e_tilt=np.zeros((n, 2)), de_tilt=np.zeros((n, 2)), e_joints=np.zeros((n, m.nu)), de_joints=np.zeros((n, m.nu)),
             com=np.zeros((n, 2)), fresh=np.ones(n, bool))
@@ -343,10 +351,10 @@ class Env:
         if self.reward_kind != "pid":
             return []
         s, k = self.pid, len(I_TAUS)
-        return [(s["tilt"] / I_PARTS["tilt"][1] / I_CLAMP, "plane"), (s["support"] / I_PARTS["support"][1] / I_CLAMP, "plane"),
+        return [(s["tilt"] / np.array(I_PARTS["tilt"][1]) / I_CLAMP, "plane"),
                 *[(s["joints"][:, i] / I_PARTS["joints"][1] / I_CLAMP, "joints") for i in range(k)],
                 (s["height"] / I_PARTS["height"][1] / I_CLAMP, "one"), (s["path"] / I_PARTS["path"][1] / I_CLAMP, "one"),
-                (s["de_tilt"] * D_HORIZON / D_PARTS["tilt"][1], "plane"), (s["de_joints"] / D_PARTS["joints"][1], "joints")]
+                (s["de_tilt"] * D_HORIZON / np.array(D_PARTS["tilt"][1]), "plane"), (s["de_joints"] / D_PARTS["joints"][1], "joints")]
 
     def critic(self):
         return np.concatenate([v.reshape(self.n, -1) for v, _ in self.critic_blocks()], -1)
@@ -482,43 +490,43 @@ class Env:
         e_support = np.sign(local) * np.maximum(np.abs(local) - size, 0)   # CoM fuera de la zona segura sobre el pie
         e_joints = self.qpos[:, self.qadr] - self.track[ref] - self.robot["zero"]
         e_height = self.height - self.height_ref[ref]
-        e_load = self.load / self.load.sum(-1, keepdims=True).clip(0.1) - self.load_ref[ref]
+        e_servo = self.qpos[:, self.qadr] - self.sent[:, 0]                    # lazo cerrado del actuador: posicion - orden
 
         def blend(parts, raw):
             # nucleo gaussiano por error; las integrales traen un eje de memorias (n, 2) que se promedia
-            values = {key: np.exp(-np.square(e / parts[key][1])).reshape(n, -1).mean(-1) for key, e in raw.items()}
+            # escala por eje: un error (n, ..., ejes) se divide por su tensor de escalas (ejes,) antes del nucleo
+            values = {key: np.exp(-np.square(e / np.array(parts[key][1]))).reshape(n, -1).mean(-1) for key, e in raw.items()}
             w = np.array([parts[k][0] for k in values])
-            k = np.stack([values[key] for key in values], -1).clip(1e-6, 1)
+            k = np.stack([values[key] for key in values], -1).clip(PID_FLOOR, 1)
             arith = (k * w).sum(-1) / w.sum()
             geom = np.exp((np.log(k) * w).sum(-1) / w.sum())
             return 0.5 * (arith + geom)
 
         # P: error instantaneo de la accion concatenada (estado que deja + correccion que pide)
         raw = self.pid_raw = dict(P=dict(
-            tilt=np.linalg.norm(e_tilt, axis=-1), support=np.linalg.norm(e_support, axis=-1),
-            joints=np.sqrt((e_joints ** 2).mean(-1)), height=e_height, load=np.abs(e_load).mean(-1),
-            action=np.sqrt((now ** 2).mean(-1))))
+            tilt=e_tilt, support=np.linalg.norm(e_support, axis=-1),
+            joints=np.sqrt((e_joints ** 2).mean(-1)), height=e_height))
         P = blend(P_PARTS, raw["P"])
 
         # I: integrales con olvido en dos memorias, en el tiempo y a lo largo del camino que recorren los pies
         lam = np.exp(-dt / np.array(I_TAUS))
         def integrate(key, e):
-            limit = I_CLAMP * I_PARTS[key][1]
+            limit = I_CLAMP * np.array(I_PARTS[key][1])
             shape = (1, -1) + (1,) * (e.ndim - 1)
             s[key] = np.clip(lam.reshape(shape) * s[key] + (1 - lam.reshape(shape)) * e[:, None], -limit, limit)
             return s[key]
-        tilt_i, support_i = integrate("tilt", e_tilt), integrate("support", e_support)
+        tilt_i = integrate("tilt", e_tilt)
         joints_i, height_i = integrate("joints", e_joints), integrate("height", e_height)
         step = (move * touch).sum(-1) * dt                     # m que resbalan los pies apoyados en este paso
         s["path"] = np.clip(lam * s["path"] + step[:, None], 0, I_CLAMP * I_PARTS["path"][1])   # error por posicion
-        raw["I"] = dict(tilt=np.linalg.norm(tilt_i, axis=-1), support=np.linalg.norm(support_i, axis=-1),
+        raw["I"] = dict(tilt=tilt_i,
                         joints=np.sqrt((joints_i ** 2).mean(-1)), height=height_i, path=s["path"].copy())
         I = blend(I_PARTS, raw["I"])
 
         # D: derivadas filtradas para predecir el error D_HORIZON s antes de que ocurra
         a = dt / (D_FILTER + dt)
         fresh = s["fresh"][:, None]
-        for key, e in (("tilt", e_tilt), ("joints", e_joints)):
+        for key, e in (("tilt", e_tilt), ("joints", e_servo)):
             diff = np.where(fresh, 0.0, (e - s[f"e_{key}"]) / dt)
             s[f"de_{key}"] = (1 - a) * s[f"de_{key}"] + a * diff
             s[f"e_{key}"] = e
@@ -528,9 +536,9 @@ class Env:
         omega = np.sqrt(pi.G / np.maximum(self.height, 0.05))  # punto de captura: donde hay que pisar para frenar
         capture = np.linalg.norm(np.maximum(np.abs(local + v_com / omega[:, None]) - size, 0), axis=-1)
         s["fresh"][:] = False
-        raw["D"] = dict(tilt=np.linalg.norm(e_tilt + D_HORIZON * s["de_tilt"], axis=-1), capture=capture,
+        raw["D"] = dict(tilt=e_tilt + D_HORIZON * s["de_tilt"], capture=capture,
                         joints=np.sqrt((s["de_joints"] ** 2).mean(-1)),
                         action=np.sqrt(((now - last) ** 2).mean(-1) + ((now - 2 * last + older) ** 2).mean(-1)),
-                        spin=np.linalg.norm(self.qvel[:, 3:5], axis=-1))
+                        spin=self.qvel[:, 3:5])                     # velocidad angular (roll, pitch) del torso
         D = blend(D_PARTS, raw["D"])
         return dict(P=P, I=I, D=D)

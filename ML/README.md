@@ -101,6 +101,21 @@ flowchart LR
 | `drift` | 0.4 | `exp(-(I/0.08)²)`, con `I` la integral con olvido de la inclinación: `I ← λ·I + (1−λ)·ángulo`, `λ = exp(−dt/1 s)`. Castiga la deriva lenta que `posture` no ve; `I` vuelve a 0 en cada reinicio y entra al crítico (311 valores), así que los checkpoints anteriores se continúan con `--finetune`, no con `--resume`. Prueba: `python ML/test_deriva.py` |
 
 Fuera de esos términos se suma `0.5·exp(-(ángulo/0.5)²)` (`UPRIGHT`), que sigue guiando entre 15° y 50°, donde `posture` ya vale casi cero. Una caída (torso a más de 50° o por debajo del 55 % de la altura de referencia) vale −20 y termina el episodio. Para el finetuning de precisión se pasó de −8 a −20, de 0.20 a 0.15 rad en `posture` y de −0.15 a −0.25 en `jerk`: con −8 una caída costaba menos que dos pasos de recompensa.
+#### Recompensa PID (`--recompensa pid`, `Env._pid`)
+
+`r = 1.5·P(dts) + 0.5·I(dts) + 1.5·D(dts)`. Cada distribución vale de 0 a 1 y junta varios errores. A cada error se le aplica un núcleo gaussiano `k = exp(-(e/escala)²)`, con piso en 0.05. Después se combinan con `½·(media aritmética + media geométrica)` ponderadas. Las escalas forman un tensor por eje físico. Se fijaron con la física del robot o con la postura fija, no con la red ya entrenada:
+
+- **Inclinación:** escala (0.14, 0.07) rad en (pitch, roll). Es el margen del pie, `0.6·(0.042, 0.021)/0.176` m.
+- **Giro:** escala (0.54, 1.07) rad/s en (roll, pitch). Es `ω·margen`, con `ω = √(g/h) = 7.46` 1/s.
+
+| Distribución | Errores |
+|---|---|
+| **P** | Inclinación; centro de masa fuera del pie; RMS de `q − coreografía` (que ya incluye la corrección de la red); altura |
+| **I** | Medias con olvido (τ = 0.3 s y 1 s, por debajo del horizonte de γ = 0.985, que es 1.3 s) de inclinación, articulaciones y altura; resbalón acumulado de los pies apoyados (error en función de la posición) |
+| **D** | Inclinación predicha a 0.15 s (≈ 1/ω), con la derivada filtrada a 0.03 s; punto de captura; derivada del error de lazo cerrado del servo (`q − orden`); tirón de la acción; velocidad de giro del torso |
+
+El estado de I y D entra al crítico, que tiene 367 valores. `python ML/audit_pid.py` mide cada error con tres controladores: la postura fija, la exploración inicial de PPO y la red. Para cada error reporta cuántas escalas vale, si el núcleo queda saturado o en el piso, y cuánto avisa de una caída (AUC). Las escalas se revisaron con esta auditoría y con un consejo de cuatro roles. Prueba: `python ML/test_pid.py`.
+
 - **Varias GPU:** con `torchrun`, cada GPU simula robots distintos y los gradientes se promedian.
 - **Reparto de coreografías:** la primera GPU practica todas por igual; la segunda dedica más robots a las de menor calidad, con un máximo del 10 % por coreografía.
 - **Selección de la red:** se valida cada 100 iteraciones y se conserva la que termina de pie más veces.
@@ -127,6 +142,7 @@ sequenceDiagram
 ```bash
 python ML/kaggle/launch.py --hours 3
 python ML/kaggle/launch.py --bench
+python ML/kaggle/launch.py --hours 3 --train "--recompensa pid --tilt angles" --nombre plen2-pid
 kaggle kernels logs -f <usuario>/plen2-gpu
 kaggle kernels output <usuario>/plen2-gpu -p ML/kaggle_out/<nombre>
 ```
