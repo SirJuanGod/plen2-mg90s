@@ -1,0 +1,77 @@
+
+coreografias de entrenamiento (46), 32 robots realistas
+Warp 1.20.1 initialized:
+   CUDA Toolkit 13.4, Driver 13.0
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "Tesla T4" (15 GiB, sm_75, mempool enabled)
+     "cuda:1"   : "Tesla T4" (15 GiB, sm_75, mempool enabled)
+   CUDA peer access:
+     Not supported
+   Kernel cache:
+     /root/.cache/warp/1.20.1
+Module _kinematics_lanes__locals__kernel_9bae279f 8012f5c load on device 'cuda:0' took 0.86 ms  (cached)
+Module _compute_body_inertial_frames__locals__kernel_e227e5a3 e227e5a load on device 'cuda:0' took 0.68 ms  (cached)
+Module _geom_local_to_global__locals__kernel_fbe194f7 fbe194f load on device 'cuda:0' took 0.64 ms  (cached)
+Module _site_local_to_global__locals__kernel_2405c031 2405c03 load on device 'cuda:0' took 0.61 ms  (cached)
+Module _subtree_com__locals__kernel_1ce1ebbb 1ce1ebb load on device 'cuda:0' took 0.66 ms  (cached)
+Module mujoco_warp._src.smooth 7e515e8 load on device 'cuda:0' took 0.79 ms  (cached)
+Module _cinert__locals__kernel_59466fe5 59466fe load on device 'cuda:0' took 0.59 ms  (cached)
+Module _cdof__locals__kernel_908a8f9f 908a8f9 load on device 'cuda:0' took 0.61 ms  (cached)
+Module _nxn_broadphase__locals__kernel_52061b42 52061b4 load on device 'cuda:0' took 0.63 ms  (cached)
+Module _nxn_broadphase__locals__kernel_52061b42 57fd0d7 load on device 'cuda:0' took 0.58 ms  (cached)
+Module ccd_kernel_builder__locals__ccd_kernel_84eef586 84eef58 load on device 'cuda:0' took 4.32 ms  (cached)
+Module _primitive_narrowphase__locals__primitive_narrowphase_cc731f5a cc731f5 load on device 'cuda:0' took 0.76 ms  (cached)
+Module mujoco_warp._src.constraint dada579 load on device 'cuda:0' took 0.63 ms  (cached)
+Module _friction_dof__locals__kernel_187df13d 187df13 load on device 'cuda:0' took 0.65 ms  (cached)
+Module _efc_contact_init__locals__kernel_79821388 7982138 load on device 'cuda:0' took 0.62 ms  (cached)
+Module _efc_contact_jac_dense__locals__kernel_c7eefb38 1237424 load on device 'cuda:0' took 0.70 ms  (cached)
+Module _efc_contact_update__locals__kernel_826cee60 826cee6 load on device 'cuda:0' took 0.60 ms  (cached)
+Module _check_overflow_builder__locals___check_overflow_a68a87f7 a68a87f load on device 'cuda:0' took 0.64 ms  (cached)
+Module _crb_subtree__locals__kernel_bd9af3f7 bd9af3f load on device 'cuda:0' took 0.61 ms  (cached)
+Module _M__locals__kernel_b01af9d8 b01af9d load on device 'cuda:0' took 0.59 ms  (cached)
+Module _transmission__locals__kernel_58867b04 58867b0 load on device 'cuda:0' took 0.62 ms  (cached)
+Module mujoco_warp._src.forward 5f79e1a load on device 'cuda:0' took 0.70 ms  (cached)
+Module _comvel_branch__locals__kernel_dbaeadb0 14c5e24 load on device 'cuda:0' took 0.58 ms  (cached)
+Module mujoco_warp._src.passive 326255d load on device 'cuda:0' took 0.80 ms  (cached)
+Module _qfrc_passive_kernel__locals__kernel_06c2416f 06c2416 load on device 'cuda:0' took 0.61 ms  (cached)
+Module _cacc_branch__locals__kernel_5447e3f6 4833e44 load on device 'cuda:0' took 0.61 ms  (cached)
+Module _cfrc__locals__kernel_cd7611a5 cd7611a load on device 'cuda:0' took 0.61 ms  (cached)
+Module _cfrc_subtree__locals__kernel_c8fa68d9 c8fa68d load on device 'cuda:0' took 0.61 ms  (cached)
+Module _qfrc_bias__locals__kernel_f57e6d3e f57e6d3 load on device 'cuda:0' took 0.60 ms  (cached)
+Module mujoco_warp._src.sensor f9b6153 load on device 'cuda:0' took 1.02 ms  (cached)
+Module _actuator_force__locals__kernel_3d8220c5 3d8220c load on device 'cuda:0' took 0.63 ms  (cached)
+Module _qfrc_actuator__locals__kernel_0a9ef450 0a9ef45 load on device 'cuda:0' took 0.63 ms  (cached)
+Module _qfrc_actuator_gravcomp_limits__locals__kernel_1bf6033f 1bf6033 load on device 'cuda:0' took 0.63 ms  (cached)
+Module _qfrc_smooth__locals__kernel_a0589e4a a0589e4 load on device 'cuda:0' took 0.68 ms  (cached)
+Module _apply_ft_scatter__locals__kernel_a081cbb9 a081cbb load on device 'cuda:0' took 0.63 ms  (cached)
+Module _tile_cholesky_factorize_solve_block__locals__kernel_f5680b9f f7f21ca load on device 'cuda:0' took 1.08 ms  (cached)
+Module _solve_megakernel_onchip__locals__kernel_811c665f 811c665 load on device 'cuda:0' took 0.84 ms  (cached)
+Module _contact_match_builder__locals___contact_match_8547ca7a 8547ca7 load on device 'cuda:0' took 0.69 ms  (cached)
+Module _cfrc_ext_contact__locals__kernel_2c7c7cae 2c7c7ca load on device 'cuda:0' took 0.64 ms  (cached)
+Module _qderiv_actuator_passive_vel__locals__kernel_7309162f 7309162 load on device 'cuda:0' took 0.67 ms  (cached)
+Module _qderiv_actuator_passive_actuation_sparse__locals__kernel_3c70d69c 3c70d69 load on device 'cuda:0' took 0.68 ms  (cached)
+Module _qderiv_actuator_passive__locals__kernel_fd4ba428 fd4ba42 load on device 'cuda:0' took 0.61 ms  (cached)
+Module _next_velocity__locals__kernel_3ad61560 3ad6156 load on device 'cuda:0' took 0.60 ms  (cached)
+Module _next_position__locals__kernel_c4c85b25 c4c85b2 load on device 'cuda:0' took 0.66 ms  (cached)
+Module reset_data__locals__reset_xfrc_applied_0adcb8ba 0adcb8b load on device 'cuda:0' took 0.75 ms  (cached)
+Module reset_data__locals__reset_M_a13e87e3 a13e87e load on device 'cuda:0' took 0.65 ms  (cached)
+Module reset_data__locals__reset_mocap_d11fbcd9 d11fbcd load on device 'cuda:0' took 0.78 ms  (cached)
+Module reset_data__locals__reset_contact_47a2dfb4 47a2dfb load on device 'cuda:0' took 0.76 ms  (cached)
+Module reset_data__locals__reset_sleep_2b046ca8 2b046ca load on device 'cuda:0' took 0.74 ms  (cached)
+Module reset_data__locals__reset_nworld_048ee57c 048ee57 load on device 'cuda:0' took 0.79 ms  (cached)
+Module mujoco_warp._src.set_const d92b1ef load on device 'cuda:0' took 1.37 ms  (cached)
+Module _tile_cholesky_factorize_block__locals__kernel_21459177 04fa31c load on device 'cuda:0' took 1.20 ms  (cached)
+Module _tile_cholesky_solve_block__locals__kernel_9202ff68 ad72f04 load on device 'cuda:0' took 1.24 ms  (cached)
+  postura fija    37.9% de pie   (robot ideal  78%)   postura 0.44  correccion_grados 0.00  tirones 0.00
+  PD optimizado   50.6% de pie   (robot ideal  85%)   postura 0.65  correccion_grados 0.87  tirones 0.01
+  red             92.2% de pie   (robot ideal 100%)   postura 0.84  correccion_grados 3.58  tirones 0.01
+  PD optimizado contra postura fija: gana 212, pierde 25, p = 4.2e-38
+  red contra PD optimizado: gana 619, pierde 7, p = 5.2e-173
+
+coreografias que nunca vio (10), 32 robots realistas
+  postura fija    31.2% de pie   (robot ideal  70%)   postura 0.43  correccion_grados 0.00  tirones 0.00
+  PD optimizado   34.4% de pie   (robot ideal  70%)   postura 0.61  correccion_grados 1.01  tirones 0.01
+  red             86.6% de pie   (robot ideal  90%)   postura 0.81  correccion_grados 3.66  tirones 0.01
+  PD optimizado contra postura fija: gana 28, pierde 18, p = 1.8e-01
+  red contra PD optimizado: gana 167, pierde 0, p = 1.1e-50
