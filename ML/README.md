@@ -143,6 +143,7 @@ sequenceDiagram
 python ML/kaggle/launch.py --hours 3
 python ML/kaggle/launch.py --bench
 python ML/kaggle/launch.py --hours 3 --train "--recompensa pid --tilt angles" --nombre plen2-pid
+python ML/kaggle/launch.py --hours 3 --train "--recompensa pid --tilt angles" --nombre plen2-pid --semillas 0 1 2   # un notebook por semilla (Kaggle corre 2 GPU a la vez)
 kaggle kernels logs -f <usuario>/plen2-gpu
 kaggle kernels output <usuario>/plen2-gpu -p ML/kaggle_out/<nombre>
 ```
