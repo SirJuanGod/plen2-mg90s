@@ -1,0 +1,1027 @@
+{
+    "@frame_length": 13,
+    "@metadata": {
+        "author": "PLEN Project Company Inc.",
+        "required-firmware": "1.4.1~",
+        "target": "PLEN2"
+    },
+    "codes": [],
+    "frames": [
+        {
+            "@index": 0,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 0
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 0
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": 1
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": -4
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -4
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": -5
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": 5
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 6
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 0
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -1
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": 4
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 5
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 5
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -5
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": -5
+                }
+            ],
+            "transition_time_ms": 350
+        },
+        {
+            "@index": 1,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 42
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 55
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": 25
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 80
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -29
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": -1
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -24
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 132
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 57
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": 39
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": 108
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": -23
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 16
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -50
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 169
+                }
+            ],
+            "transition_time_ms": 700
+        },
+        {
+            "@index": 2,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 83
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 110
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -1
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 82
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": 7
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 4
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -1
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 160
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 114
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -5
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -68
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 9
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 8
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -4
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 128
+                }
+            ],
+            "transition_time_ms": 380
+        },
+        {
+            "@index": 3,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": -282
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 110
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": -86
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -3
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 135
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -262
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 923
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": 263
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 130
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": -199
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -110
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -142
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": 32
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -71
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 16
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 14
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -13
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 116
+                }
+            ],
+            "transition_time_ms": 360
+        },
+        {
+            "@index": 4,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": -282
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 110
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": -86
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -9
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 128
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": 353
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 771
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": 273
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 134
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": -199
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -150
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -142
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": 91
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -32
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 86
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": -183
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -184
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 109
+                }
+            ],
+            "transition_time_ms": 350
+        },
+        {
+            "@index": 5,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": -282
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 110
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": -86
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -7
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 128
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": 352
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 770
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": 274
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 134
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": -199
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -150
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -142
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": 91
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -27
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 85
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": -181
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -183
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 110
+                }
+            ],
+            "transition_time_ms": 350
+        },
+        {
+            "@index": 6,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 474
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 110
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 74
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": 0
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 200
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -323
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 905
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -26
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 118
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 349
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -92
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -55
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -129
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -13
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 110
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": -415
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -265
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 174
+                }
+            ],
+            "transition_time_ms": 350
+        },
+        {
+            "@index": 7,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 422
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 190
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 132
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -39
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 139
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -388
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 869
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -102
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 78
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 610
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -22
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -52
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -67
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -70
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 135
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": -462
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -309
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 142
+                }
+            ],
+            "transition_time_ms": 350
+        },
+        {
+            "@index": 8,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 422
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 190
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 132
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -68
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 122
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -413
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 867
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -161
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 43
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 610
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -22
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -52
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -66
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -67
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 140
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": -488
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -332
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 143
+                }
+            ],
+            "transition_time_ms": 480
+        },
+        {
+            "@index": 9,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 422
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 190
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 132
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -110
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 92
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -463
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 858
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -254
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": -12
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 377
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -148
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -237
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -124
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -58
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 239
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": -569
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -330
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 153
+                }
+            ],
+            "transition_time_ms": 480
+        },
+        {
+            "@index": 10,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": -282
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 42
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": -125
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": -3
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 63
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -268
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": 475
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": 114
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 128
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": -199
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -148
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -142
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": 55
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": -62
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 61
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 2
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -1
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 114
+                }
+            ],
+            "transition_time_ms": 540
+        },
+        {
+            "@index": 11,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": -141
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 21
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": -62
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": 21
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": 74
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -32
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": -1
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": -28
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 129
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": -100
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": -74
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": -71
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": 43
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": 104
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": -28
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 15
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -55
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": 165
+                }
+            ],
+            "transition_time_ms": 700
+        },
+        {
+            "@index": 12,
+            "outputs": [
+                {
+                    "device": "right_shoulder_pitch",
+                    "value": 0
+                },
+                {
+                    "device": "right_shoulder_roll",
+                    "value": 0
+                },
+                {
+                    "device": "right_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "right_thigh_yaw",
+                    "value": 1
+                },
+                {
+                    "device": "right_thigh_roll",
+                    "value": -4
+                },
+                {
+                    "device": "right_thigh_pitch",
+                    "value": -4
+                },
+                {
+                    "device": "right_knee_pitch",
+                    "value": -5
+                },
+                {
+                    "device": "right_foot_pitch",
+                    "value": 5
+                },
+                {
+                    "device": "right_foot_roll",
+                    "value": 6
+                },
+                {
+                    "device": "left_shoulder_pitch",
+                    "value": 0
+                },
+                {
+                    "device": "left_shoulder_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_elbow_roll",
+                    "value": 0
+                },
+                {
+                    "device": "left_thigh_yaw",
+                    "value": -1
+                },
+                {
+                    "device": "left_thigh_roll",
+                    "value": 4
+                },
+                {
+                    "device": "left_thigh_pitch",
+                    "value": 5
+                },
+                {
+                    "device": "left_knee_pitch",
+                    "value": 5
+                },
+                {
+                    "device": "left_foot_pitch",
+                    "value": -5
+                },
+                {
+                    "device": "left_foot_roll",
+                    "value": -5
+                }
+            ],
+            "transition_time_ms": 360
+        }
+    ],
+    "name": "RKick",
+    "slot": 25
+}

@@ -24,8 +24,8 @@ class FakeBus:
 
 
 sys.modules["smbus"] = types.SimpleNamespace(SMBus=FakeBus)
-import face  # noqa: E402
-import plen  # noqa: E402
+import face
+import plen
 
 tmp = Path(tempfile.mkdtemp())
 plen.Robot.find_pwm = staticmethod(lambda gpio: (tmp / str(gpio)).mkdir() or tmp / str(gpio))

@@ -5,7 +5,6 @@ import time
 
 import numpy as np
 import torch
-
 from train import CONFIG, DEVICE, RANK, make
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -14,7 +13,7 @@ ap.add_argument("--iterations", type=int, default=4)
 args = ap.parse_args()
 env, runner = make(args.envs, 0)
 
-spent = dict(entorno=0.0, fisica=0.0)
+spent = {"entorno": 0.0, "fisica": 0.0}
 
 
 def timed(owner, name, key):

@@ -20,7 +20,7 @@ run = lambda *a: subprocess.run([sys.executable, "-u", *a], cwd=work, check=True
 on = lambda gpus, *a: ("-m", "torch.distributed.run", "--standalone", f"--nproc_per_node={gpus}", *a)
 if BENCH:
     for gpus, envs in ((1, 4096), (2, 4096), (2, 8192), (2, 16384), (2, 32768)):
-        done = subprocess.run([sys.executable, "-u", *on(gpus, "ML/bench.py", "--envs", str(envs))], cwd=work)
+        done = subprocess.run([sys.executable, "-u", *on(gpus, "ML/bench.py", "--envs", str(envs))], cwd=work, check=False)
         if done.returncode:
             print(f"BENCH {gpus} x {envs}: fallo", flush=True)
     shutil.rmtree(work)
@@ -29,7 +29,7 @@ run("ML/evaluate.py", "--check")
 run(*on(2, "ML/train.py", "--hours", str(HOURS)))
 with open("/kaggle/working/evaluacion.txt", "w") as out:
     subprocess.run([sys.executable, "-u", "ML/evaluate.py"], cwd=work, check=True, stdout=out)
-print(open("/kaggle/working/evaluacion.txt").read())
+print(Path("/kaggle/working/evaluacion.txt").read_text())
 for f in ("src/pi/policy.npz", "ML/runs/base/log.csv", "ML/runs/base/last.pt", "ML/runs/base/best.npz", "ML/runs/base/calidad.csv"):
     shutil.copy(work / f, "/kaggle/working/")
 shutil.rmtree(work)

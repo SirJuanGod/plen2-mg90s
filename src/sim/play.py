@@ -14,7 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "pi"))
-from plen import STEP_MS, UNSAFE, motions, targets             # noqa: E402  (el mismo codigo que mueve el robot)
+from plen import STEP_MS, UNSAFE, motions, targets  # el mismo codigo que mueve el robot
 
 SETTLE = 0.6
 
@@ -49,8 +49,8 @@ class Player:
             if not on_step():
                 break
         torso = d.body("torso")
-        return dict(tilt=tilt, fell=torso.xmat[8] < 0.5, error=error, saturated=100 * saturated / max(steps, 1),
-                    moved=(torso.xpos - start)[:2] * 1000 if start is not None else np.zeros(2), seconds=d.time)
+        return {"tilt": tilt, "fell": torso.xmat[8] < 0.5, "error": error, "saturated": 100 * saturated / max(steps, 1),
+                    "moved": (torso.xpos - start)[:2] * 1000 if start is not None else np.zeros(2), "seconds": d.time}
 
 
 def bump(player, path):
@@ -109,7 +109,7 @@ def view(player, path):
         while viewer.is_running():
             begin = time.perf_counter()
 
-            def sync():
+            def sync(begin=begin):
                 if player.data.time * 60 >= sync.n:
                     viewer.sync()
                     sync.n += 1

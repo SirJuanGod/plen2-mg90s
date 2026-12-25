@@ -61,7 +61,7 @@ MUJOCO_GL=egl python src/sim/play.py 26 --video twist.mp4
 src/
 ├── pi/          Programa de la Raspberry Pi: movimiento, red de corrección y pantalla
 ├── sim/         Modelo MuJoCo (plen2.xml) y reproductor de coreografías
-└── motions/     64 coreografías originales de PLEN2 (JSON)
+└── motions/     64 coreografías de PLEN2 (JSON), 19 de ellas corregidas para este robot
 assets/
 ├── stl/         Piezas originales de PLEN2
 ├── stl-mg90s/   Piezas adaptadas al MG90S

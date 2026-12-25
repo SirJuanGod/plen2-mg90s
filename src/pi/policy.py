@@ -64,7 +64,7 @@ class Network:
 
     def __init__(self, path):
         data = np.load(path)
-        self.mean, self.std = data["mean"], data["std"]
+        self.mean, self.std, self.relu = data["mean"], data["std"], "relu" in data.files      # sin esa marca, ELU
         self.layers = [(np.ascontiguousarray(data[f"w{i}"].T), data[f"b{i}"])
                        for i in range(sum(k.startswith("w") for k in data.files))]
 
@@ -73,7 +73,7 @@ class Network:
         for i, (w, b) in enumerate(self.layers):
             x = x @ w + b
             if i < len(self.layers) - 1:
-                x = np.where(x > 0, x, np.exp(np.minimum(x, 0)) - 1)
+                x = np.maximum(x, 0) if self.relu else np.where(x > 0, x, np.exp(np.minimum(x, 0)) - 1)
         return x
 
 

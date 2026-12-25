@@ -19,13 +19,13 @@ ROTATE = False
 
 MOODS = {
     "neutral": {},
-    "happy": dict(smile=True),
-    "focused": dict(open=0.55),
-    "determined": dict(open=0.75, brow=0.45),
-    "worried": dict(open=0.9, brow=-0.45),
-    "surprised": dict(kind="round"),
-    "sleepy": dict(open=0.08),
-    "dizzy": dict(kind="x"),
+    "happy": {"smile": True},
+    "focused": {"open": 0.55},
+    "determined": {"open": 0.75, "brow": 0.45},
+    "worried": {"open": 0.9, "brow": -0.45},
+    "surprised": {"kind": "round"},
+    "sleepy": {"open": 0.08},
+    "dizzy": {"kind": "x"},
 }
 
 BY_NAME = [("Get_Up", "dizzy"), ("Sneeze", "surprised"), ("Relax", "sleepy"), ("Breathing", "sleepy"),
